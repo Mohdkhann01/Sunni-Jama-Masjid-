@@ -19,7 +19,12 @@ try {
   const db = conn.db
   if (!(await db.collection('users').findOne({ role: 'admin', active: true })))
     throw new Error('Run npm run setup to create the first administrator.')
-  const app = createApp(db, cfg)
+  if (cfg.RENDER === 'true' || cfg.RENDER_EXTERNAL_URL) {
+    cfg.APP_URL = 'https://sunni-jama-masjid-navy.vercel.app'
+    cfg.HOST = '0.0.0.0'
+}
+
+const app = createApp(db, cfg)
   const port = Number(cfg.PORT || 5000)
   const server = app.listen(port, cfg.HOST || '127.0.0.1', () =>
     console.log('Sunni Jama Masjid accounts Ã¢â‚¬Â¢ ' + (cfg.APP_URL || 'http://localhost:5000'))
