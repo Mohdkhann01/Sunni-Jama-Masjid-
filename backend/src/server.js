@@ -3,7 +3,15 @@ import { archiveMonths } from './services/monthly.js'
 import { openDb, dbError } from './db/connection.js'
 import { createApp } from './app.js'
 import { queuePdf } from './services/whatsapp.js'
-const cfg = process.env
+const cfg = { ...process.env }
+
+if (cfg.RENDER === 'true' || cfg.RENDER_EXTERNAL_URL) {
+  cfg.APP_URL = cfg.RENDER_EXTERNAL_URL ||
+    ('https://' + cfg.RENDER_EXTERNAL_HOSTNAME)
+  cfg.HOST = '0.0.0.0'
+  cfg.NODE_ENV = 'production'
+  cfg.TRUST_PROXY_HOPS = '1'
+}
 let client
 try {
   const conn = await openDb(cfg.MONGODB_URI, cfg.DB_NAME)
@@ -14,7 +22,7 @@ try {
   const app = createApp(db, cfg)
   const port = Number(cfg.PORT || 5000)
   const server = app.listen(port, cfg.HOST || '127.0.0.1', () =>
-    console.log('Sunni Jama Masjid accounts • ' + (cfg.APP_URL || 'http://localhost:5000'))
+    console.log('Sunni Jama Masjid accounts â€¢ ' + (cfg.APP_URL || 'http://localhost:5000'))
   )
   async function resume() {
     await app.locals.recoverRentals()
