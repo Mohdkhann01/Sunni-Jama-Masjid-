@@ -1,0 +1,189 @@
+main.landing {
+  padding: 0;
+  background: white;
+  overflow-wrap: anywhere;
+}
+.landing .panorama {
+  background: #edf6e9 url('/assets/masjid.png') center right/cover no-repeat;
+  padding: clamp(65px, 7vw, 126px) 0;
+}
+.landing .kicker {
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: #087552;
+  font-size: 13px;
+  font-weight: 750;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.landing .kicker:before {
+  content: '';
+  width: 32px;
+  height: 3px;
+  background: #be3741;
+}
+.landing h1 {
+  font-size: clamp(38px, 4.5vw, 78px);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.045em;
+  margin: 24px 0;
+  color: #073d32;
+  max-width: 56%;
+}
+.landing h1 em {
+  font-family: Georgia, serif;
+  color: #08754f;
+  font-weight: 400;
+}
+.panorama p {
+  max-width: min(46%, 510px);
+  font-size: 18px;
+  line-height: 1.65;
+  color: #294f43;
+  margin: 0 0 30px;
+}
+.panorama .btn.outline {
+  background: white;
+}
+.bulletin,
+.joinband {
+  background: #043f34;
+  color: white;
+  padding: 22px 0;
+}
+.landing h2 {
+  font-size: clamp(28px, 3vw, 46px);
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+  margin: 0;
+}
+#services,
+#accounts {
+  padding: 64px 0;
+  scroll-margin-top: 15px;
+}
+#services h2 {
+  margin: 14px 0 34px;
+}
+.servicegrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 18px;
+}
+.servicegrid a {
+  display: flex;
+  flex-direction: column;
+  padding: 30px 24px;
+  background: #f1f7f4;
+  color: #075943;
+  border-bottom: 3px solid #b1d8c5;
+  transition: 0.2s;
+}
+.servicegrid a:hover,
+.servicegrid a:focus-visible {
+  transform: translateY(-5px);
+  border-color: #bd3640;
+  background: #e5f4ea;
+}
+.servicegrid h3 {
+  font-size: 22px;
+  letter-spacing: -0.025em;
+  margin: 24px 0 10px;
+}
+.servicegrid p {
+  line-height: 1.6;
+  color: #415952;
+  margin: 0 0 26px;
+}
+.servicegrid span {
+  margin-top: auto;
+  font-weight: 700;
+}
+#accounts,
+.prayerline {
+  border-top: 1px solid #d1e2dc;
+}
+.joinband .wrap,
+.prayerline {
+  display: flex;
+  gap: 24px;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 32px 0;
+}
+.prayerline strong {
+  display: block;
+  color: #09624c;
+}
+.joinband {
+  margin-top: 40px;
+  background: #054333 url('/assets/geometry.svg') right center/auto 100% no-repeat;
+}
+.joinband h2 {
+  color: white;
+}
+.joinband .btn {
+  background: white;
+  color: #054333;
+}
+@media (max-width: 1050px) {
+  .servicegrid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .landing .panorama {
+    background-position: 70% center;
+    background-image:
+      linear-gradient(90deg, #edf6e9 0%, #edf6e9df 40%, transparent 75%), url('/assets/masjid.png');
+  }
+}
+@media (max-width: 700px) {
+  .landing .panorama {
+    padding: 44px 0 215px;
+    background:
+      linear-gradient(#edf6e9, transparent 45%) center bottom/100% 235px no-repeat,
+      url('/assets/masjid.png') right bottom/auto 235px no-repeat #edf6e9;
+  }
+  .landing h1,
+  .panorama p {
+    max-width: 100%;
+  }
+  .panorama p {
+    font-size: 16px;
+  }
+  .panorama .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .panorama .btn {
+    padding: 12px;
+    font-size: 14px;
+  }
+  .prayerline h2 {
+    width: 100%;
+  }
+  #services,
+  #accounts {
+    padding: 38px 0;
+  }
+  .servicegrid {
+    grid-template-columns: 1fr;
+  }
+  .servicegrid a {
+    padding: 22px;
+  }
+  .servicegrid h3 {
+    margin-top: 12px;
+  }
+  .servicegrid p {
+    margin-bottom: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.landing) {
+    scroll-behavior: smooth;
+  }
+}

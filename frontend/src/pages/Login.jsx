@@ -1,0 +1,132 @@
+import { page } from '@/utils/display.js'
+import { useState } from 'react'
+import { LockKeyhole } from 'lucide-react'
+import { api } from '@/api/client.js'
+import { t, titles, url } from '@/utils/display.js'
+import { Notice, Secret } from '@/components/Controls.jsx'
+
+export function Login({ data }) {
+  const [signup, setSignup] = useState(false)
+  const [busy, setBusy] = useState(false),
+    [error, showError] = useState('')
+  async function login(ev) {
+    ev.preventDefault()
+    setBusy(true)
+    showError('')
+    try {
+      const fields = Object.fromEntries(new FormData(ev.currentTarget))
+      if (signup && fields.password !== fields.confirm)
+        throw Error(t('Passwords do not match.', 'पासवर्ड मेल नहीं खाते।'))
+      delete fields.confirm
+      const current = await api(signup ? 'register' : 'login', fields)
+      const dest = new URLSearchParams(location.search).get('next') || page
+      if (page === 'donate' || page === 'pay' || page === 'guide') {
+        location.reload()
+        return
+      }
+      location.replace(
+        url(
+          ['reports', 'pay', 'guide', 'donate', 'masjid', 'madrasa'].includes(dest)
+            ? dest
+            : current.role === 'admin'
+              ? 'admin'
+              : 'pay'
+        )
+      )
+    } catch (err) {
+      showError(err.message)
+      setBusy(false)
+    }
+  }
+  return (
+    <main className="wrap login">
+      <div className="login-art" />
+      <div className="login-form">
+        <span className="icon-tile">
+          <LockKeyhole />
+        </span>
+        <h1>{signup ? t('Create account', 'खाता बनाएँ') : t('Account login', 'खाता लॉग इन')}</h1>
+        <p>
+          {data.org.masjid} · {data.org.village}
+        </p>
+        {!data.user && (
+          <p>
+            {signup
+              ? t(
+                  'No OTP required. The committee will link your household after checking your details.',
+                  'ओटीपी की ज़रूरत नहीं है। जानकारी जाँचकर समिति आपका घर जोड़ेगी।'
+                )
+              : t(
+                  'Sign in with your mobile number or existing username.',
+                  'मोबाइल नंबर या पुराने यूज़रनेम से लॉग इन करें।'
+                )}
+          </p>
+        )}
+        {data.user ? (
+          <a href={url(data.user.role === 'admin' ? 'admin' : 'pay')} className="btn primary">
+            {data.user.role === 'admin' ? titles.admin : 'Pay dues'}
+          </a>
+        ) : (
+          <form key={String(signup)} onSubmit={login} className="stack">
+            {signup ? (
+              <>
+                <label>
+                  {t('Full name', 'पूरा नाम')}
+                  <input name="fullName" autoComplete="name" required maxLength={80} />
+                </label>
+                <label>
+                  {t('Mobile number', 'मोबाइल नंबर')}
+                  <input
+                    name="phone"
+                    type="tel"
+                    inputMode="numeric"
+                    pattern="[6-9][0-9]{9}"
+                    placeholder={t('10 digits without +91', '10 अंक बिना +91')}
+                    autoComplete="tel-national"
+                    required
+                    maxLength={10}
+                  />
+                </label>
+                <Secret label={t('Password (12+ characters)', 'पासवर्ड (कम से कम 12 अक्षर)')} name="password" />
+                <Secret label={t('Confirm password', 'पासवर्ड दोहराएँ')} name="confirm" />
+              </>
+            ) : (
+              <>
+                <label>
+                  {t('Mobile number or username', 'मोबाइल नंबर या यूज़रनेम')}
+                  <input name="name" autoComplete="username" minLength={3} maxLength={40} required />
+                </label>
+                <Secret label={t('Password', 'पासवर्ड')} name="password" login />
+              </>
+            )}
+            <Notice error>{error}</Notice>
+            <button className="btn primary" disabled={busy}>
+              <LockKeyhole />
+              {busy
+                ? t('Please wait…', 'कृपया रुकें…')
+                : signup
+                  ? t('Create account', 'खाता बनाएँ')
+                  : t('Sign in', 'लॉग इन करें')}
+            </button>
+            <button
+              type="button"
+              className="btn outline"
+              disabled={busy}
+              onClick={() => {
+                showError('')
+                setSignup(!signup)
+              }}
+            >
+              {signup
+                ? t('Already registered? Sign in', 'पहले से खाता है? लॉग इन करें')
+                : t('New user? Create account', 'नए सदस्य? खाता बनाएँ')}
+            </button>
+          </form>
+        )}
+        <a className="link" href="/">
+          {t('Back to Home', 'होम पर वापस जाएँ')}
+        </a>
+      </div>
+    </main>
+  )
+}

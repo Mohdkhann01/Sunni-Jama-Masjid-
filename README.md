@@ -1,0 +1,101 @@
+# Sunni Jama Masjid · Ruaza Saifan Patti
+
+Home is public. Publish only public information in the notice, prayer times and home text. Settings control the combined totals. Detailed accounts, payments and reports require sign-in.
+Masjid aur Madrasa ka MERN accounting project do folders mein hai. Dono ke liye alag package.json, package-lock.json, tests aur setup guide hain.
+
+| Folder | Ismein kya milega |
+| --- | --- |
+| [frontend](frontend/README.md) | React, Vite, 18 pages, Hindi aur English UI, forms, admin dashboard, rental screens aur CSS |
+| [backend](backend/README.md) | Node.js, Express, MongoDB, login, permissions, ledger, rental calculations, PDF, WhatsApp aur Razorpay |
+
+**Pichhle version se upgrade kar rahe hain?** Pehle purane project ka .env nayi directory mein backend/.env ke naam se rakhein. Purana MONGODB_URI aur DB_NAME use karein. Login, records aur receipt IDs usi database mein rahenge. Purane server ko band karke naya server start karein. Frontend aur backend ka yahi version saath use karein.
+
+## Payment confirmation
+
+- Donate is for voluntary gifts. Pay is for the selected house bill or rental only.
+- Razorpay (including UPI inside Razorpay) posts income and creates the receipt automatically after the server verifies capture. No committee approval is needed.
+- Cash, direct UPI, bank transfer, cheque and Other are manual. Pay outside the site first, then submit details. Payment status shows Pending. No receipt or income is created on submission.
+- Admin → Confirm payments → compare account, amount and reference with actual funds received → confirm once or reject with a reason. Wait for cheque clearance. Never record the same payment again as manual income.
+- After approval, members can download a PDF in Payment status and My receipts. Pending manual bills remain outstanding until approval.
+
+## Daily work
+
+- Dashboard → Link a member → Issue a bill → Collect dues. Check the selected name, fund and month. All active households is an explicit bulk option. A new bill is an outstanding amount. Only a payment increases income.
+- Dashboard → Masjid rentals or Madrasa rentals → Add item → Issue on rent. Select the verified account for online payment. For old rentals, use Link member once after confirming the borrower. A link gives access to previous receipts too. Collect rent and Record return are separate actions.
+- Manual entry → Choose a member if a standalone income receipt should appear in their account. An unlinked receipt can still be shared by its ID. Never infer ownership from an unverified phone number.
+- Members → Pay dues & rent → House bills, Pay rent or My receipts. Use Donate for a separate donation. Registered viewers can also see published registers according to Settings.
+- Settings → Disable blocks login. Pause billing separately if a household should stop receiving new bills.
+
+## Management workflow
+
+1. Login → New user? Create account se naam, 10 digit mobile aur password (12+ characters) dein. OTP nahi hai. Purane username bhi chalte hain. Admin Pay dues & rent → Link a household mein Unlinked se member select karein. Pehchaan khud verify karke house number aur family likhein aur Save household karein. Ghar link hone se pehle bhi registered viewers published reports download kar sakte hain. Member ko sirf apne ghar ke dues dikhte hain.
+2. Fund, month aur amount select karke active gharon ka chanda generate karein. Har mahine admin ye action karega. Automatic debit nahi hai. Chanda aur Zakat alag rakhein.
+3. Ghar ya rent ka cash/UPI usi due par record karein. Alag se manual income bhi dalne par double counting hogi. Baaki donations ke liye Manual entry mein naam, phone aur amount bharein. Receipt par WhatsApp khol kar khud Send karein.
+4. Online payments ke liye backend guide se Razorpay keys, webhook aur payment settings configure karein. Payment pending ho to dobara collect karne se pehle Razorpay status check karein.
+5. Guide mein namaz timings aur learning content update karein. Full receipt ID wale log bina login masked PDF le sakte hain. Naam, amount aur date visible hain.
+6. MongoDB connection test ke liye dependencies install hone ke baad root folder se `npm.cmd --prefix backend run db:check` chalayein.
+
+## Windows par shuru karein
+
+1. Node.js 24 LTS aur npm install karein. Minimum Node.js 22.14 hai. Local MongoDB service start karein ya apna MongoDB Atlas connection ready rakhein.
+2. Puri ZIP extract karke **Start-Windows.cmd** kholen. Pehli baar dependencies install karne ke liye internet chahiye.
+3. Agar backend/.env nahi mili, launcher use bana kar rukega. Atlas ke liye backend/.env mein connection URI aur database name set karein. Local MongoDB ke liye default rakh sakte hain. Setup apna admin username aur 12 ya zyada characters ka password banane ko kahega. Existing admin dobara create nahi hota.
+4. Server ka address kholen. Default [http://localhost:5000](http://localhost:5000) hai. Server ki window khuli rakhein.
+
+## Development ke liye do PowerShell terminals
+
+Dono terminals main project folder se kholen. Agar frontend aur backend ki alag ZIP li hain to dono ko ek hi folder mein extract karein. Folder ke andar frontend aur backend side by side hone chahiye.
+
+### Terminal 1 · Backend
+
+```powershell
+Set-Location backend
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+notepad.exe .env
+npm.cmd ci
+npm.cmd run setup
+npm.cmd run dev
+```
+
+### Terminal 2 · Frontend
+
+```powershell
+Set-Location frontend
+npm.cmd ci
+npm.cmd run dev
+```
+
+Ab [http://127.0.0.1:5173](http://127.0.0.1:5173) kholen. Vite /api requests ko Express par bhejta hai. Agar backend ka port badlein to backend/.env mein APP_URL aur PORT ke saath frontend/.env mein API_PROXY_TARGET bhi badlein. Credentials sirf backend/.env mein rakhein.
+
+Agli baar development ke liye har terminal mein sirf `npm.cmd run dev` chalana hai. Dependencies change hone par us folder mein `npm.cmd ci` dobara chalayein.
+
+## Combined build
+
+Project root mein ye PowerShell commands chalayein. Inke pehle backend setup complete hona chahiye.
+
+```powershell
+npm.cmd --prefix frontend ci --include=dev
+npm.cmd --prefix frontend run build
+npm.cmd --prefix backend ci
+npm.cmd --prefix backend start
+```
+
+Express automatically serves frontend/dist and /api on one address. If you use Docker, build with the project root as the context. Configure production secrets at runtime and run the backend setup once against your own database. Use an HTTPS origin for production.
+
+## Tests
+
+```powershell
+npm.cmd --prefix frontend test
+npm.cmd --prefix frontend run build
+$env:TEST_MONGODB_URI = "mongodb://127.0.0.1:27017"
+npm.cmd --prefix backend test
+Remove-Item Env:TEST_MONGODB_URI
+```
+
+Use a separate local MongoDB for integration tests. No user entries are seeded. The source ZIP excludes node_modules, generated builds, passwords and .env. Each build generates the frontend output locally. Online checkout requires credentials; WhatsApp sharing is manual and needs no API. See the [backend guide](backend/README.md) for details.
+
+## Atlas DNS error (querySrv ECONNREFUSED)
+Keep your existing backend/.env and database name to preserve records. From backend run `npm run db:check`. If SRV fails, verify your Atlas cluster hostname and try adding `MONGODB_DNS_SERVERS=1.1.1.1,8.8.8.8` to .env if permitted by your network. If still blocked, use the standard mongodb:// connection string supplied by Atlas, with TLS and all original options. Check Atlas Network Access and database user permissions. Do not disable TLS or expose credentials. Run `npm run setup` then `npm start` after the check succeeds.
+
+## Manual receipt workflow
+Admin → Receipts & vouchers → New entry → enter name, mobile, amount, purpose, payment mode and consent → Save & create receipt → PDF → Open WhatsApp → attach PDF and send. Existing MongoDB records remain unchanged.
