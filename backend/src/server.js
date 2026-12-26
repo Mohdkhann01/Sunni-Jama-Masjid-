@@ -6,7 +6,7 @@ import { queuePdf } from './services/whatsapp.js'
 const cfg = { ...process.env }
 
 if (cfg.RENDER === 'true' || cfg.RENDER_EXTERNAL_URL) {
-  cfg.APP_URL = cfg.RENDER_EXTERNAL_URL ||
+  cfg.APP_URL = 'https://sunni-jama-masjid-navy.vercel.app' ||
     ('https://' + cfg.RENDER_EXTERNAL_HOSTNAME)
   cfg.HOST = '0.0.0.0'
   cfg.NODE_ENV = 'production'
@@ -22,7 +22,7 @@ try {
   const app = createApp(db, cfg)
   const port = Number(cfg.PORT || 5000)
   const server = app.listen(port, cfg.HOST || '127.0.0.1', () =>
-    console.log('Sunni Jama Masjid accounts â€¢ ' + (cfg.APP_URL || 'http://localhost:5000'))
+    console.log('Sunni Jama Masjid accounts Ã¢â‚¬Â¢ ' + (cfg.APP_URL || 'http://localhost:5000'))
   )
   async function resume() {
     await app.locals.recoverRentals()
