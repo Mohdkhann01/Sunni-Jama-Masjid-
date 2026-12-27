@@ -1,3 +1,7 @@
+import {outreach} from './services/outreach.js'
+import {books} from './services/books.js'
+import {registers} from './services/registers.js'
+import {access,privateAccess,delegated} from './services/access.js'
 import { confirmations } from './routes/confirmations.js'
 import { community } from './routes/community.js'
 import express from 'express'
@@ -12,6 +16,7 @@ import { payments } from './services/payments.js'
 
 export function createApp(db, cfg, fetcher = fetch) {
   const app = express()
+  app.locals.db = db
   const pay = payments(db, cfg, fetcher)
   const http = configureHTTP(app, cfg)
   app.get('/api/health', async (_req, res) => {
@@ -22,16 +27,22 @@ export function createApp(db, cfg, fetcher = fetch) {
   app.post('/api/payments/webhook', express.raw({ type: 'application/json', limit: '256kb' }), pay.webhook)
 
   attachSession(app, db, cfg, http)
+  access(app,db)
   authRoutes(app, db, http)
   app.use('/api', (req, res, next) => {
     if (
       req.user ||
-      ['/verify', '/public', '/payments/verify', '/payments/receipt'].includes(req.path) ||
+      ['/showcase','/verify', '/public', '/payments/verify', '/payments/receipt'].includes(req.path) ||
       req.path.startsWith('/copy/')
     )
       return next()
     res.status(401).json({ error: 'Please log in.' })
   })
+  privateAccess(app,db)
+  outreach(app,db)
+  books(app,db)
+  registers(app,db)
+  app.use('/api',delegated)
   confirmations(app, db)
   community(app, db, cfg)
   accountRoutes(app, db, cfg)

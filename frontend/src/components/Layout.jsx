@@ -19,7 +19,7 @@ import { Notice } from '@/components/Controls.jsx'
 export function Brand({ org = defaults }) {
   return (
     <a href="/" className="brand">
-      <img src="/mark.svg" width="47" height="47" alt="" />
+      <img src={org.logo || '/mark.svg'} width="47" height="47" alt="" />
       <span>
         <strong>{hindi && org.masjid === defaults.masjid ? 'सुन्नी जामा मस्जिद' : org.masjid}</strong>
         <small>

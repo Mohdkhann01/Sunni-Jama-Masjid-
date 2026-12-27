@@ -36,9 +36,9 @@ const render = async (path, name, props = {}) => {
   return renderToStaticMarkup(createElement(module[name], { data, range: { period: 'all' }, ...props }))
 }
 
-test('Eighteen pages share the React entry and keep their public addresses', async () => {
+test('Nineteen pages share the React entry and keep their public addresses', async () => {
   const pages = (await readdir('html')).filter((file) => file.endsWith('.html'))
-  assert.equal(pages.length, 18)
+  assert.equal(pages.length, 19)
   for (const file of pages) {
     const html = await readFile('html/' + file, 'utf8')
     assert.ok(html.includes('data-page="' + file.slice(0, -5) + '"'))

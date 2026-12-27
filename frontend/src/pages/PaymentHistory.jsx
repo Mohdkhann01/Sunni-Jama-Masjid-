@@ -5,7 +5,7 @@ import { money, t, nameOf } from '@/utils/display.js'
 import { Notice } from '@/components/Controls.jsx'
 import { Receipt } from '@/components/Receipt.jsx'
 export function PaymentHistory({ data }) {
-  const admin = data.user.role === 'admin'
+  const admin = data.user.role === 'admin' || data.user.rights?.includes('review')
   const [revision, refresh] = useState(0),
     [busy, setBusy] = useState(false),
     [error, fail] = useState(''),
@@ -108,6 +108,11 @@ export function PaymentHistory({ data }) {
               <p>
                 {r.party} · {r.phone} · Login {r.payer}
               </p>
+              {r.proof && (
+                <a className="link" target="_blank" rel="noreferrer" href={'/api/proof/' + r.id}>
+                  View payment proof ↗
+                </a>
+              )}
               {r.ref && <strong>Reference · {r.ref}</strong>}
               <div className="controls">
                 <button disabled={busy} className="btn primary" onClick={() => decide(r, 'confirm')}>

@@ -1,3 +1,4 @@
+import { PublicExtras, Slides } from './PublicExtras.jsx'
 import { t } from '@/utils/display.js'
 import { Period, CustomDates } from '@/components/Period.jsx'
 import { Metrics } from '@/components/Metrics.jsx'
@@ -35,6 +36,7 @@ export function Home({ data, range, setRange }) {
           </div>
         </div>
       </section>
+      <Slides rows={data.showcase || []} />
       {c.notice && (
         <div className="bulletin">
           <div className="wrap">
@@ -105,6 +107,7 @@ export function Home({ data, range, setRange }) {
             ))}
           </div>
         </section>
+        <PublicExtras rows={data.showcase} />
         <section id="accounts">
           <div className="line section-head">
             <h2>{t('Community accounts', 'सामुदायिक हिसाब')}</h2>

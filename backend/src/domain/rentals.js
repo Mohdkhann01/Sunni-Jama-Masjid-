@@ -10,14 +10,16 @@ function terms(input) {
   return { rate: amountPaise(input.rate), basis }
 }
 export function available(item) {
-  return item.stock - item.loans.filter((l) => !l.returned && !l.cancelled).reduce((n, l) => n + l.qty, 0)
+  return item.stock - item.loans.filter((l) => !l.returned && !l.cancelled).reduce((n, l) => n + l.qty-(l.parts||[]).reduce((a,p)=>a+p.qty,0), 0)
 }
 export function bill(loan, payments = [], end = loan.returned || calendarDay()) {
   const days =
     loan.basis === 'day'
       ? Math.max(1, 1 + Math.round((Date.parse(end) - Date.parse(loan.start)) / 86400000))
       : 1
-  const charge = loan.cancelled ? 0 : loan.rate * loan.qty * days
+  const diff=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/86400000)
+  const discount=(loan.parts||[]).reduce((a,p)=>a+p.qty*Math.max(0,diff(end,p.date)),0)
+  const charge = loan.cancelled ? 0 : loan.rate*(loan.qty*days-(loan.basis==='day'?discount:0))+(loan.lateFee||0)*Math.max(0,diff(end,loan.due))+(loan.damage||0)
   const paid = payments
     .filter((e) => e.rentalId === loan.id && e.status === 'posted')
     .reduce((n, e) => n + (e.type === 'expense' ? -e.paise : e.paise), 0)
@@ -31,7 +33,7 @@ export function bill(loan, payments = [], end = loan.returned || calendarDay()) 
   }
 }
 export function rentalView(items, entries) {
-  return items.map(({ _id, name, fund, rate, basis, active, stock, loans, version }) => ({
+  return items.map(({ _id, name, fund, rate, basis, active, stock, loans, version,photo }) => ({
     _id,
     name,
     fund,
@@ -40,7 +42,7 @@ export function rentalView(items, entries) {
     active,
     stock,
     version,
-    available: available({ stock, loans }),
+    photo,available: available({ stock, loans }),
     loans: loans.map((l) => {
       const payments = entries.filter((e) => e.rentalId === l.id)
       return {
@@ -63,7 +65,7 @@ export function changeRental(current, entries, input, user) {
     return {
       item: {
         _id: requestId,
-        name: clean(input.name, 60, true, 'Item'),
+        name: clean(input.name, 60, true, 'Item'), photo:input.photo||'',
         ...terms(input),
         stock: positive(input.stock),
         active: true,
@@ -86,7 +88,7 @@ export function changeRental(current, entries, input, user) {
     const stock = positive(input.stock)
     check(stock >= item.stock - available(item), 'Stock cannot be lower than the quantity currently out.')
     Object.assign(item, {
-      name: clean(input.name, 60, true, 'Item'),
+      name: clean(input.name, 60, true, 'Item'), photo:input.photo||'',
       ...terms(input),
       stock,
       active: input.active === true,
@@ -107,7 +109,7 @@ export function changeRental(current, entries, input, user) {
       id: requestId,
       member: input.member || null,
       item: item.name,
-      qty,
+      qty,deposit:input.deposit?amountPaise(input.deposit):0,lateFee:input.lateFee?amountPaise(input.lateFee):0,
       ...terms(input),
       party: clean(input.party, 75, true, 'Borrower'),
       phone,
@@ -148,6 +150,22 @@ export function changeRental(current, entries, input, user) {
   if (action === 'return') {
     const date = input.returned
     check(dayValid(date) && date >= loan.start && date <= today, 'Check the return date.')
+    const left=loan.qty-(loan.parts||[]).reduce((n,p)=>n+p.qty,0)
+    const qty=input.returnQty?positive(input.returnQty):left
+    check(qty<=left&&date>=(loan.parts?.at(-1)?.date||loan.start),'Check quantity and previous return dates.')
+    if(input.damage)loan.damage=(loan.damage||0)+amountPaise(input.damage)
+    const condition=clean(input.condition,30)||'Good'
+    if(condition!=='Good'){
+     check(['Lost','Damaged'].includes(condition))
+     item.stock-=qty
+     if(!item.stock)item.active=false
+    }
+    loan.parts=[...(loan.parts||[]),{date,qty,condition,by:user.name}]
+    if(qty<left){
+     check(bill(loan,entries).outstanding>=0,'Check paid amount.')
+     return {item}
+    }
+    loan.depositReturned=input.depositReturned==='on'
     check(
       bill(loan, entries, date).outstanding >= 0,
       'The new total is below the rent already collected. Correct the payment first.'
@@ -163,6 +181,7 @@ export function changeRental(current, entries, input, user) {
     loan.updates = [...(loan.updates || []), { ...stamp, from: loan.due, to: input.due }]
     loan.due = input.due
   } else if (action === 'cancel') {
+    check(!loan.parts?.length,'Partially returned items cannot be cancelled.')
     check(!paid, 'Void the linked payment before cancelling this rental.', 409)
     loan.cancelled = { ...stamp, reason: clean(input.reason, 160, true, 'Reason') }
   }

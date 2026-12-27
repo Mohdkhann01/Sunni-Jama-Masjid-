@@ -1,10 +1,11 @@
+import {campaign} from '../services/registers.js'
 import { check, clean, identity, parseEntry } from '../domain/accounts.js'
 import { settings } from '../db/connection.js'
 import { entryView, filters, postEntry } from '../db/ledger.js'
 import { requireAdmin } from '../middleware/security.js'
 import { limit } from '../middleware/rateLimit.js'
 import { queuePdf, sendPdf, waEnabled } from '../services/whatsapp.js'
-import { makePDF } from '../services/receipt.js'
+import { brandedPDF } from '../services/receipt.js'
 
 const csvCell = (x) => {
   let value = String(x ?? '')
@@ -62,6 +63,7 @@ export function ledgerRoutes(app, db, cfg, fetcher) {
   app.post('/api/entries', requireAdmin, async (req, res) => {
     await limit(db, 'entries', req.user._id, 200)
     const input = parseEntry(req.body)
+    Object.assign(input,await campaign(db,req.body.campaign,input.fund))
     const member = clean(req.body.member, 40)
     if (member)
       check(
@@ -86,7 +88,7 @@ export function ledgerRoutes(app, db, cfg, fetcher) {
     const reason = clean(req.body.reason, 200, true, 'Reason')
     check(validId(req.params.id) && reason.length >= 4, 'Please explain the correction.')
     const doc = await entries.findOneAndUpdate(
-      { id: req.params.id, status: 'posted', mode: { $ne: 'Razorpay' } },
+      { id: req.params.id, status: 'posted', registerId:{$exists:false}, fieldCash:{$exists:false},aidPayment:{$exists:false}, mode: { $ne: 'Razorpay' } },
       { $set: { status: 'void', voidReason: reason, voidBy: req.user._id, voidAt: new Date() } },
       { returnDocument: 'after' }
     )
@@ -124,6 +126,6 @@ export function receiptPDF(cfg) {
     res
       .attachment(doc.id + '.pdf')
       .type('application/pdf')
-      .send(await makePDF(doc, cfg.APP_URL))
+      .send(await brandedPDF(req, doc, cfg.APP_URL))
   }
 }

@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react'
+import { Photo } from '@/components/Photo.jsx'
+import { useData } from '@/hooks/useData.js'
 import { HandHeart, LockKeyhole, ShieldCheck } from 'lucide-react'
 import { api } from '@/api/client.js'
 import { funds, t, nameOf, money } from '@/utils/display.js'
@@ -38,7 +40,11 @@ export function PayCheckout({ data }) {
   return <Checkout data={data} paying />
 }
 function Checkout({ data, paying = false }) {
+  const { data: rules, error: problem } = useData('methods', 0)
   const [method, setMethod] = useState(data.donations ? 'Razorpay' : 'Cash')
+  useEffect(() => {
+    if (rules && !data.donations && !rules.modes.includes(method)) setMethod(rules.modes[0] || '')
+  }, [rules, method, data.donations])
   const online = method === 'Razorpay'
   const [sent, setSent] = useState('')
   const month = paying && new URLSearchParams(location.search).get('month')
@@ -263,6 +269,30 @@ function Checkout({ data, paying = false }) {
           </div>
           {!rentalId && (
             <label>
+              Campaign (optional)
+              <select
+                name="campaign"
+                key={fund}
+                defaultValue={new URLSearchParams(location.search).get('campaign') || ''}
+              >
+                <option value="">General contribution</option>
+                {data.showcase
+                  ?.filter(
+                    (c) =>
+                      c.kind === 'campaigns' &&
+                      c.fund === fund &&
+                      c.end >= new Date(Date.now() + 19800000).toISOString().slice(0, 10)
+                  )
+                  .map((c) => (
+                    <option key={c._id} value={c._id}>
+                      {c.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
+          {!rentalId && (
+            <label>
               {t('Purpose', 'उद्देश्य')}
               <Select key={fund} name="purpose" required>
                 {data.formOptions.purposes[fund].income
@@ -306,7 +336,8 @@ function Checkout({ data, paying = false }) {
             <div className="methodgrid">
               {[
                 ...(data.donations ? ['Razorpay'] : []),
-                ...(data.formOptions.modes || ['Cash', 'UPI', 'Bank transfer', 'Cheque', 'Other']),
+                ...(rules?.modes ||
+                  data.formOptions.modes || ['Cash', 'UPI', 'Bank transfer', 'Cheque', 'Other']),
               ].map((m) => (
                 <button
                   key={m}
@@ -363,6 +394,23 @@ function Checkout({ data, paying = false }) {
               </label>
             </>
           )}
+          {method === 'UPI' && rules?.qr && (
+            <div className="stack-sm">
+              <img width="190" src={rules.qr} alt="Committee UPI QR" />
+              <a href={rules.link + (amount ? '&am=' + encodeURIComponent(amount) : '')} className="link">
+                Open UPI app →
+              </a>
+            </div>
+          )}
+          {method === 'Bank transfer' && <p>{rules?.bank}</p>}
+          {!online && method !== 'Cash' && (
+            <label>
+              Payment screenshot (optional)
+              <Photo name="proof" />
+            </label>
+          )}
+          <Notice error>{problem}</Notice>
+          {rules && !method && <Notice>All payment methods are currently disabled.</Notice>}
           <Consent checked={consent} onChange={setConsent} />
         </fieldset>
         <Notice error>{error}</Notice>
@@ -374,7 +422,7 @@ function Checkout({ data, paying = false }) {
           <button
             type="submit"
             className="btn primary"
-            disabled={(online && !data.donations) || busy || (!!rentalId && !rental?.outstanding)}
+            disabled={!method || (online && !data.donations) || busy || (!!rentalId && !rental?.outstanding)}
           >
             <LockKeyhole />
             {busy

@@ -1,3 +1,4 @@
+import { TOTP } from 'otpauth'
 import { existsSync } from 'node:fs'
 import { archiveMonths } from '../src/services/monthly.js'
 import test from 'node:test'
@@ -677,6 +678,173 @@ test(
         assert.equal(after.rentals.find((b) => b.id === l.id).outstanding, l.outstanding - 100)
       }
     )
+    await t.test('School access, fee posting, archive, receipt and workbook', async () => {
+      const student = {
+        kind: 'students',
+        values: {
+          name: 'Student',
+          admission: 'S-1',
+          className: 'One',
+          parent: viewer.name,
+          phone: '9123456789',
+          address: 'House 1',
+        },
+      }
+      await post(op, 'record', student).expect(403)
+      await get(op, 'books').expect(403)
+      await get(anon, 'showcase').expect(200)
+      const { id } = (await post(admin, 'record', student).expect(200)).body
+      assert.ok((await get(op, 'tools').expect(200)).body.children.some((x) => x._id === id))
+      const fee = (
+        await post(admin, 'record', {
+          kind: 'fees',
+          values: { student: id, month: '2026-02', amount: '125', description: 'February fees' },
+        }).expect(200)
+      ).body
+      const settle = { kind: 'fees', id: fee.id, version: 1, action: 'post', mode: 'Cash' }
+      const { receipt } = (await post(admin, 'record', settle).expect(200)).body
+      await post(admin, 'record', settle).expect(409)
+      await get(anon, 'copy/' + receipt + '/pdf?format=thermal')
+        .expect(200)
+        .expect('Content-Type', /pdf/)
+      await post(admin, 'record', { kind: 'students', id, version: 1, action: 'archive' }).expect(200)
+      assert.ok(!(await get(op, 'tools')).body.children.some((x) => x._id === id))
+      await post(admin, 'record', { kind: 'students', id, version: 2, action: 'restore' }).expect(200)
+      await get(admin, 'books?xlsx=1').expect(200).expect('Content-Disposition', /xlsx/)
+    })
+    await t.test('Assistant enforces scope and produces annual statement', async () => {
+      await post(anon, 'ask', { question: 'income' }).expect(401)
+      assert.match((await post(op, 'ask', { question: 'Annual report' })).body.answer, /permission/)
+      const result = await post(admin, 'ask', { question: 'Annual report 2025' }).expect(200)
+      await admin.get(result.body.link).expect(200).expect('Content-Type', /pdf/)
+      assert.match(
+        (await post(admin, 'ask', { question: 'Pichle 6 months bijli ka kharcha' })).body.answer,
+        /electricity/
+      )
+      assert.match((await post(op, 'ask', { question: 'Mera kitna baki hai?' })).body.answer, /My household/)
+    })
+    await t.test('Welfare review is private, fund-limited and posted once', async () => {
+      const profile = {
+        kind: 'beneficiaries',
+        values: {
+          name: 'Private family',
+          familyCode: 'A1',
+          contact: 'private',
+          address: 'private',
+          dependents: '1',
+          assistance: 'Medical',
+          status: 'Eligible',
+        },
+      }
+      await post(op, 'record', profile).expect(403)
+      await post(admin, 'record', profile).expect(200)
+      assert.equal((await get(op, 'aid')).body.registry.length, 0)
+      assert.equal((await get(admin, 'aid')).body.registry.length, 1)
+      assert.ok(!JSON.stringify((await get(anon, 'showcase')).body).includes('Private family'))
+      const requestBody = {
+        action: 'apply',
+        name: 'Private applicant',
+        contact: 'private',
+        details: 'private case',
+        amount: '500',
+        cause: 'Medical',
+        pool: 'Khairat',
+        fund: 'masjid',
+      }
+      const { id } = (await post(op, 'aid', requestBody).expect(200)).body
+      const approval = { action: 'approve', id, decision: 'Verified' }
+      await post(op, 'aid', approval).expect(403)
+      await post(admin, 'aid', approval).expect(200)
+      const payout = { action: 'pay', id, mode: 'Cash' }
+      await post(admin, 'aid', payout).expect(409)
+      await post(admin, 'entries', {
+        ...example,
+        requestId: randomUUID(),
+        purpose: 'Khairat',
+        amount: '600',
+      }).expect(201)
+      const { receipt } = (await post(admin, 'aid', payout).expect(200)).body
+      await post(admin, 'aid', payout).expect(409)
+      const entry = await db.collection('entries').findOne({ id: receipt })
+      assert.equal(entry.paise, 50000)
+      assert.ok(!JSON.stringify(entry).includes('Private applicant'))
+      const data = (await get(admin, 'aid')).body
+      assert.equal(data.accounts.find((x) => x.pool === 'Khairat' && x.fund === 'masjid').available, 10000)
+      assert.equal((await get(op, 'aid')).body.accounts.length, 0)
+    })
+    await t.test('Collector assignments, cash replay and independent handover', async () => {
+      await get(op, 'field').expect(403)
+      const creds = { name: 'field-qa', password: random(20) }
+      await db
+        .collection('users')
+        .insertOne({
+          _id: creds.name,
+          role: 'viewer',
+          rights: ['collect'],
+          active: true,
+          ...(await credentials(creds.password)),
+        })
+      const c = request.agent(app)
+      await db.collection('limits').deleteMany({})
+      await post(c, 'login', creds).expect(200)
+      await get(c, 'staff').expect(403)
+      await post(admin, 'community', {
+        action: 'bill',
+        amount: '250',
+        month: '2026-07',
+        owner: viewer.name,
+        fund: 'masjid',
+      }).expect(200)
+      const bill = await db.collection('dues').findOne({ owner: viewer.name, month: '2026-07' })
+      const cash = { action: 'cash', amount: '75', party: 'A payer', id: bill._id, requestId: randomUUID() }
+      await post(c, 'field', cash).expect(403)
+      await post(admin, 'field', { action: 'assign', owner: viewer.name, collector: creds.name }).expect(200)
+      assert.match(
+        (await post(admin, 'field', { action: 'qr', owner: viewer.name })).body.image,
+        /^data:image/
+      )
+      assert.equal((await get(c, 'field')).body.houses.length, 1)
+      const before = (await pub()).report.masjid.income
+      const { receipt: id } = (await post(c, 'field', cash).expect(200)).body
+      assert.equal((await post(c, 'field', cash)).body.receipt, id)
+      await post(c, 'field', { action: 'submit', id }).expect(200)
+      await post(c, 'field', { action: 'accept', id }).expect(403)
+      await post(admin, 'field', { action: 'accept', id }).expect(200)
+      await post(admin, 'field', { action: 'accept', id }).expect(409)
+      assert.equal((await pub()).report.masjid.income - before, 7500)
+    })
+    await t.test('Production frontend origin and manual staff grants', async () => {
+      const frontend = 'https://sunni-jama-masjid-navy.vercel.app'
+      const prod = request(createApp(db, { ...config, APP_URL: frontend, NODE_ENV: 'production' }, transport))
+      for (const [url, status] of [
+        [frontend, 200],
+        ['https://example.org', 403],
+      ]) {
+        await prod.post('/api/logout').set('Origin', url).set('X-SJM', '1').send({}).expect(status)
+      }
+      const grant = {
+        action: 'role',
+        name: viewer.name,
+        position: 'Madrasa Manager',
+        rights: ['school'],
+        current: login.password,
+      }
+      await post(admin, 'security', grant).expect(200)
+      await get(op, 'tools').expect(401)
+      await post(op, 'login', viewer).expect(200)
+      const tools = (await get(op, 'tools')).body
+      assert.ok(tools.schema.students && !tools.schema.brand)
+      await post(op, 'settings', {}).expect(403)
+    })
+    await t.test('Authenticator setup and replay protection', async () => {
+      const current = viewer.password
+      await post(op, 'security', { action: 'setup', current }).expect(200)
+      const session = await db.collection('sessions').findOne({ name: viewer.name, draft: { $exists: true } })
+      const code = new TOTP({ secret: session.draft }).generate()
+      await post(op, 'security', { action: 'enable', current, code }).expect(200)
+      await post(op, 'login', { ...viewer, code }).expect(200)
+      await post(op, 'login', { ...viewer, code }).expect(401)
+    })
     await t.test('Sign out, rotate password and invalidate old sessions', async () => {
       await post(admin, 'logout', {}).expect(200)
       await get(admin, 'staff').expect(401)

@@ -1,3 +1,4 @@
+import { Books } from '../Books.jsx'
 import { t } from '@/utils/display.js'
 import { Period, CustomDates } from '@/components/Period.jsx'
 import { Metrics } from '@/components/Metrics.jsx'
@@ -55,6 +56,14 @@ export function Dashboard({ data, range, setRange, refresh }) {
           </a>
         ))}
       </section>
+      <div className="flowlinks">
+        <a href="/tools.html?tab=books">Account books</a>
+        <a href="/tools.html?tab=students">Madrasa</a>
+        <a href="/tools.html?tab=families">Families</a>
+        <a href="/tools.html?tab=security">Access & security</a>
+        <a href="/tools.html?tab=brand">Website & receipts</a>
+      </div>
+      <Books compact />
       <CustomDates {...{ range, setRange }} />
       <Metrics values={data.report.all} period={range.period} />
       <div className="line section-head ledger-head">

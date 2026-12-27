@@ -1,3 +1,4 @@
+import { PrintCard } from '../Tools.jsx'
 import { useState } from 'react'
 import { Clock3, Download, IndianRupee, Package, Pencil, Plus, RefreshCw, RotateCcw } from 'lucide-react'
 import { api } from '@/api/client.js'
@@ -30,6 +31,7 @@ const state = (l) =>
           ? t('Due today', 'आज वापसी')
           : t('On rent', 'किराये पर')
 export function Rentals({ data, refresh }) {
+  const [paper, print] = useState(null)
   const [revision, bump] = useState(0),
     [modal, edit] = useState(null),
     [record, show] = useState(null),
@@ -169,6 +171,7 @@ export function Rentals({ data, refresh }) {
             <section className="panel stack-sm" key={i._id}>
               <div className="line">
                 <h3>{i.name}</h3>
+                {i.photo && <img alt={i.name} src={i.photo} className="vphoto" />}
                 <button className="iconbtn" aria-label={actions.edit} onClick={() => start('edit', i)}>
                   <Pencil size={18} />
                 </button>
@@ -221,6 +224,18 @@ export function Rentals({ data, refresh }) {
         {!rows.length && <p>{t('No matching rentals.', 'कोई रिकॉर्ड नहीं मिला।')}</p>}
         {rows.map(({ i, l }) => (
           <article key={l.id} className="panel stack-sm">
+            <button className="link" onClick={() => print(l)}>
+              Rental agreement / PDF
+            </button>
+            <small>
+              Deposit {money(l.deposit || 0)} {l.depositReturned ? 'returned' : 'held separately'} · Late fee{' '}
+              {money(l.lateFee || 0)} / day · Damage {money(l.damage || 0)}
+            </small>
+            {l.parts?.map((p, n) => (
+              <p key={n}>
+                {p.date} · {p.qty} {p.condition}
+              </p>
+            ))}
             <div className="line">
               <h3>
                 {l.party} · {l.item} × {l.qty}
@@ -298,6 +313,30 @@ export function Rentals({ data, refresh }) {
           </article>
         ))}
       </div>
+      {paper && (
+        <PrintCard title="Rental agreement" close={() => print(null)}>
+          <h2>{data.org[fund]}</h2>
+          <h3>Rental agreement</h3>
+          <p>{paper.id}</p>
+          <p>
+            {paper.party} · {paper.phone}
+          </p>
+          <p>
+            {paper.item} × {paper.qty} · {money(paper.rate)} / {paper.basis}
+          </p>
+          <p>
+            {paper.start} → {paper.due}
+          </p>
+          <p>
+            Deposit {money(paper.deposit || 0)} · Late fee {money(paper.lateFee || 0)} per day
+          </p>
+          <p>
+            Return the issued items in good condition by the due date. Report any loss or damage at return.
+          </p>
+          <p>Borrower __________________</p>
+          <p>Committee __________________</p>
+        </PrintCard>
+      )}
       {modal && (
         <RentalForm
           fund={fund}

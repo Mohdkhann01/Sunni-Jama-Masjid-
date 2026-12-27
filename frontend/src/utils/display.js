@@ -12,7 +12,61 @@ export const page = document.body.dataset.page
 export const isStaff = ['admin', 'receipts', 'settings'].includes(page) || page.includes('-')
 export const hindi = localStorage.getItem('sjm-language') === 'hi'
 document.documentElement.lang = hindi ? 'hi' : 'en'
-export const t = (en, hi) => (hindi ? hi : en)
+const urdu = localStorage.getItem('sjm-language') === 'ur'
+if (urdu) {
+  document.documentElement.lang = 'ur'
+  document.documentElement.dir = 'rtl'
+}
+const translations = {
+  Home: 'گھر',
+  Pay: 'ادائیگی',
+  Donate: 'عطیہ',
+  Workspace: 'انتظام',
+  Account: 'کھاتہ',
+  Login: 'لاگ ان',
+  Masjid: 'مسجد',
+  Madrasa: 'مدرسہ',
+  Reports: 'رپورٹس',
+  Income: 'آمدنی',
+  Expenses: 'اخراجات',
+  Balance: 'باقی رقم',
+  Services: 'خدمات',
+  Accounts: 'حساب',
+  Verify: 'تصدیق',
+  Theme: 'تھیم',
+  Dashboard: 'ڈیش بورڈ',
+  Settings: 'ترتیبات',
+  Rentals: 'کرایہ',
+  Password: 'پاس ورڈ',
+  'Sign in': 'لاگ ان',
+  'Sign out': 'لاگ آؤٹ',
+  'Account login': 'اکاؤنٹ لاگ ان',
+  'Payment status': 'ادائیگی کی حالت',
+  'Verify receipt': 'رسید کی تصدیق',
+  'House bills': 'گھر کے بل',
+  'Pay rent': 'کرایہ ادا کریں',
+  'My receipts': 'میری رسیدیں',
+  'Make a donation': 'عطیہ دیں',
+  'Payment method': 'ادائیگی کا طریقہ',
+  'Mobile number': 'موبائل نمبر',
+  'Create account': 'اکاؤنٹ بنائیں',
+  'Full name': 'پورا نام',
+  'Total income': 'کل آمدنی',
+  'Total expenses': 'کل اخراجات',
+  'Current balance': 'باقی رقم',
+  'Community accounts': 'اجتماعی حساب',
+  'Prayer times': 'نماز کے اوقات',
+  'Namaz & Zakat': 'نماز اور زکوٰۃ',
+  'Donate now': 'عطیہ دیں',
+  'View reports': 'رپورٹس دیکھیں',
+  'My dues & payments': 'واجبات اور ادائیگیاں',
+  'House dues': 'گھر کا بقایا',
+  'Rent due': 'واجب کرایہ',
+  'Linked household': 'منسلک گھر',
+  'Prayer & calendar': 'نماز اور تقویم',
+  'Notification centre': 'اطلاعات',
+}
+export const t = (en, hi) => (urdu ? translations[en] || en : hindi ? hi : en)
 export const nameOf = (f) => (f === 'masjid' ? t('Masjid', 'मस्जिद') : t('Madrasa', 'मदरसा'))
 export const kindOf = (k) =>
   k === 'income' ? t('Income', 'आमदनी') : k === 'expense' ? t('Expenses', 'खर्च') : t('Balance', 'शेष')

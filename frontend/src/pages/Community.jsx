@@ -1,3 +1,4 @@
+import { Calendar } from './PublicExtras.jsx'
 import { requestId } from '@/utils/requestId.js'
 import { useRef, useEffect, useState } from 'react'
 import { api } from '@/api/client.js'
@@ -21,7 +22,26 @@ const links = {
 }
 const prayers = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha', 'Jumuah']
 export function Community({ data }) {
-  const admin = data.user.role === 'admin'
+  if (!data.user)
+    return (
+      <main className="wrap stack">
+        <h1>Namaz & calendar</h1>
+        <div className="vfields">
+          {prayers.map((k) => (
+            <div key={k}>
+              {k}
+              <strong>{data.content?.[k] || '—'}</strong>
+            </div>
+          ))}
+        </div>
+        <Calendar />
+      </main>
+    )
+  return <MemberCommunity data={data} />
+}
+function MemberCommunity({ data }) {
+  const admin =
+    data.user.role === 'admin' || data.user.rights?.includes(page === 'guide' ? 'community' : 'houses')
   const [rentHelp, showRentHelp] = useState(false)
   const [rev, reload] = useState(0),
     [msg, set] = useState(''),
@@ -178,6 +198,7 @@ export function Community({ data }) {
       {page === 'guide' ? (
         <>
           <section className="panel stack">
+            <Calendar />
             <h2>Jamaat timings · IST</h2>
             <div className="sjgrid">
               {prayers.map((k) => (
@@ -572,6 +593,9 @@ export function Community({ data }) {
                 )}
               </div>
             ))}
+          <button className="btn outline" onClick={() => window.print()}>
+            Print statement / Save PDF
+          </button>
           <h2 id="mine">{admin ? 'My online receipts' : t('My receipts', 'मेरी रसीदें')}</h2>
           {!c.mine.length && <p>No receipts yet.</p>}
           {c.mine.map((e) => (

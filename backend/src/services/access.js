@@ -1,0 +1,196 @@
+import { TOTP, Secret } from 'otpauth'
+import QRCode from 'qrcode'
+import { check, clean, userName } from '../domain/accounts.js'
+import { verify, credentials, digest, random } from '../utils/auth.js'
+import { limit } from '../middleware/rateLimit.js'
+export const roles = {
+  President: ['reports', 'review', 'audit'],
+  Secretary: ['community', 'office', 'houses', 'campaigns'],
+  Treasurer: ['handover','reports', 'books', 'ledger', 'review'],
+  Collector: ['collect'],
+  'Welfare Officer': ['welfare'],
+  'Rental Manager': ['rentals'],
+  'Madrasa Manager': ['school'],
+  Auditor: ['reports', 'audit'],
+  Parent: [],
+  Member: [],
+}
+export const grants = [...new Set(Object.values(roles).flat())]
+export function can(u, k) {
+  return u?.role === 'admin' || !!u?.rights?.includes(k)
+}
+export const otp = (name, secret) =>
+  new TOTP({ issuer: 'Sunni Jama Masjid', label: name, secret: secret || new Secret({ size: 20 }) })
+export async function checkCode(db, u, code) {
+  if (!u.totp) return
+  const t = otp(u._id, u.totp)
+  const now = Date.now()
+  const delta = t.validate({ token: clean(code, 6), timestamp: now, window: 1 })
+  check(delta !== null, 'Enter the current authenticator code.', 401)
+  const n = Math.floor(now / 30000) + delta
+  const r = await db
+    .collection('users')
+    .updateOne(
+      { _id: u._id, version: u.version, $or: [{ otpStep: { $lt: n } }, { otpStep: { $exists: false } }] },
+      { $set: { otpStep: n } }
+    )
+  check(r.modifiedCount, 'Use the next authenticator code.', 401)
+}
+export function access(app, db) {
+  const users = db.collection('users'),
+    sessions = db.collection('sessions'),
+    audit = db.collection('journal')
+  app.use('/api', (req, res, next) => {
+    if (req.method === 'POST' && !['/verify', '/payments/receipt'].includes(req.path)) {
+      const event = {
+        path: req.path,
+        actor: req.user?._id || 'guest',
+        at: new Date(),
+        action: clean(typeof req.body?.action === 'string' ? req.body.action : '', 40),
+        target: typeof req.body?.id === 'string' ? req.body.id.slice(0, 100) : '',
+        device: (req.get('user-agent') || '').slice(0, 120),
+      }
+      if (req.path === '/login' && typeof req.body?.name === 'string')
+        event.actor = req.body.name.trim().toLowerCase().slice(0, 40)
+      res.once('finish', () =>
+        audit.insertOne({ ...event, status: res.statusCode }).catch(() => console.error('Audit write failed'))
+      )
+    }
+    next()
+  })
+  app.post('/api/recover', async (req, res) => {
+    await limit(db, 'recover', req.ip, 5)
+    const name = userName(req.body.name)
+    if (await users.findOne({ _id: name, active: true }))
+      await db
+        .collection('recovery')
+        .updateOne({ _id: name }, { $set: { requested: new Date() } }, { upsert: true })
+    res.json({ ok: true })
+  })
+  app.post('/api/redeem', async (req, res) => {
+    await limit(db, 'redeem', req.ip, 6)
+    const _id = userName(req.body.name),
+      token = digest(clean(req.body.token, 100, true))
+    const u = await users.findOne({ _id, resetHash: token, expires: { $gt: new Date() } })
+    check(u, 'Invalid or expired reset code.', 403)
+    const c = await credentials(req.body.password)
+    const r = await users.updateOne(
+      { _id, resetHash: token, version: u.version },
+      { $set: c, $unset: { resetHash: '', expires: '' } }
+    )
+    check(r.modifiedCount, 'Reset expired.', 409)
+    await sessions.deleteMany({ name: _id })
+    res.json({ ok: true })
+  })
+}
+export function privateAccess(app, db) {
+  const users = db.collection('users'),
+    sessions = db.collection('sessions'),
+    journal = db.collection('journal')
+  app.get('/api/security', async (req, res) => {
+    const u = req.user
+    const devices = await sessions.find({ name: u._id, expireAt: { $gt: new Date() } }).toArray()
+    res.json({
+      enabled: !!u.totp,
+      devices: devices.map((s) => ({
+        id: s._id,
+        current: s._id === req.sessionId,
+        device: s.device,
+        at: s.created || s.expireAt,
+      })),
+      history: await journal.find({ actor: u._id, path: '/login' }).sort({ at: -1 }).limit(20).toArray(),
+      ...(u.role === 'admin'
+        ? {
+            roles,
+            grants,
+            requests: await db.collection('recovery').find().toArray(),
+            members: await users
+              .find({ role: 'viewer' }, { projection: { fullName: 1, position: 1, rights: 1, active: 1 } })
+              .toArray(),
+          }
+        : {}),
+    })
+  })
+  app.post('/api/security', async (req, res) => {
+    const u = req.user,
+      b = req.body
+    await limit(db, 'security', u._id, 14)
+    if (b.action === 'revoke') {
+      await sessions.deleteOne({ _id: clean(b.id, 80, true), name: u._id })
+      return res.json({ ok: true })
+    }
+    check(await verify(u, b.current), 'Confirm your current password.', 403)
+    if (b.action === 'setup') {
+      check(!u.totp)
+      const t = otp(u._id)
+      await sessions.updateOne({ _id: req.sessionId }, { $set: { draft: t.secret.base32 } })
+      return res.json({ qr: await QRCode.toDataURL(t.toString()) })
+    }
+    if (b.action === 'enable' || b.action === 'disable') {
+      const enabling = b.action === 'enable',
+        s = await sessions.findOne({ _id: req.sessionId })
+      const key = enabling ? s?.draft : u.totp
+      check(
+        key &&
+          !!u.totp !== enabling &&
+          otp(u._id, key).validate({ token: clean(b.code, 6, true), window: 1 }) !== null,
+        'Invalid authenticator code.'
+      )
+      const result = await users.updateOne(
+        { _id: u._id, version: u.version },
+        { $set: { totp: enabling ? key : null, version: random() }, $unset: { otpStep: '', resetHash: '' } }
+      )
+      check(result.modifiedCount, 'Log in again.', 409)
+      await sessions.deleteMany({ name: u._id })
+      return res.json({ logout: true })
+    }
+    check(u.role === 'admin', 'Administrator only.', 403)
+    const name = userName(b.name)
+    const account = await users.findOne({ _id: name, role: 'viewer', active: true })
+    check(account, 'Select an active member.')
+    if (b.action === 'reset') {
+      const token = random(16)
+      await users.updateOne(
+        { _id: name },
+        { $set: { resetHash: digest(token), expires: new Date(Date.now() + 900000) } }
+      )
+      await db.collection('recovery').deleteOne({ _id: name })
+      return res.json({ token })
+    }
+    check(
+      b.action === 'role' &&
+        Object.hasOwn(roles, b.position) &&
+        Array.isArray(b.rights) &&
+        b.rights.every((k) => grants.includes(k))
+    )
+    await users.updateOne(
+      { _id: name },
+      { $set: { rights: b.rights, position: b.position, version: random() }, $unset: { resetHash: '' } }
+    )
+    await sessions.deleteMany({ name })
+    res.json({ ok: true })
+  })
+  app.get('/api/audit', async (req, res) => {
+    check(can(req.user, 'audit'), 'Audit permission required.', 403)
+    res.json(await journal.find().sort({ at: -1 }).limit(500).toArray())
+  })
+}
+export function delegated(req, res, next) {
+  const u = req.user
+  if (!u || u.role === 'admin' || !u.rights?.length) return next()
+  const p = req.path,
+    get = req.method === 'GET'
+  const allowed =
+    (get && p === '/staff' && ['reports', 'rentals', 'ledger'].some((k) => can(u, k))) ||
+    (can(u, 'ledger') && (p === '/entries' || (get && /^\/entries\/[^/]+\/pdf$/.test(p)))) ||
+    (can(u, 'reports') && get && ['/export', '/staff/report/pdf', '/entries'].includes(p)) ||
+    (can(u, 'rentals') && (p === '/rentals' || (get && p === '/users'))) ||
+    (can(u, 'review') &&
+      ((get && (p === '/confirmations' || p.startsWith('/proof/'))) || /^\/confirmations\/[^/]+$/.test(p))) ||
+    (can(u, 'houses') &&
+      p === '/community' &&
+      (get || ['house', 'bill', 'collect'].includes(req.body?.action))) ||
+    (can(u, 'community') && p === '/community' && req.body?.action === 'content')
+  if (allowed) req.user = { ...u, role: 'admin', delegated: true }
+  next()
+}

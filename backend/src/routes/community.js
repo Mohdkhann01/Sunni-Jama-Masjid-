@@ -12,7 +12,7 @@ import {
 import { settings } from '../db/connection.js'
 import { postEntry, entryView } from '../db/ledger.js'
 import { requireAdmin } from '../middleware/security.js'
-import { makePDF } from '../services/receipt.js'
+import { brandedPDF } from '../services/receipt.js'
 import { limit } from '../middleware/rateLimit.js'
 
 export const mask = (p) => (p ? '******' + p.slice(-4) : '—')
@@ -33,7 +33,7 @@ const initial = {
     'Allah ki raah mein kharch karne ki misaal ek daane se saat baaliyan ugne jaisi hai. Sadaqah se maal kam nahi hota.',
   Namaz: 'Namaz muqarrar waqt par farz hai. Namaz aur Zakat Islam ke buniyadi arkaan mein hain.',
 }
-async function balance(db, d) {
+export async function balance(db, d) {
   const rows = await db.collection('entries').find({ dueId: d._id, status: 'posted' }).toArray()
   const paid = rows.reduce((n, e) => n + (e.type === 'income' ? e.paise : -e.paise), 0)
   return { ...d, paid, outstanding: d.amount - paid, receipts: rows.map((e) => e.id) }
@@ -181,6 +181,7 @@ export function community(app, db, cfg) {
       let created = 0,
         updated = 0
       for (const { owner, label } of list) {
+        if(await db.collection('registers').findOne({kind:'families',owner,fund,billing:'Exempt',deleted:false}))continue
         const _id = [owner, fund, month].join(':')
         const r = await dues.updateOne(
           { _id },
@@ -260,6 +261,6 @@ export function community(app, db, cfg) {
     res
       .attachment(id + '.pdf')
       .type('application/pdf')
-      .send(await makePDF({ ...e, masked: mask(e.phone), ref: '' }, cfg.APP_URL))
+      .send(await brandedPDF(req, { ...e, masked: mask(e.phone), ref: '' }, cfg.APP_URL))
   })
 }

@@ -111,12 +111,11 @@ export function Receipt({ entry, close, download, user, changed = () => {} }) {
       )}
       <Notice error>{error}</Notice>
       <div className="controls">
-        {
+          <a className="btn" href={'/api/copy/'+encodeURIComponent(e.id)+'/pdf?format=thermal'}>80 mm PDF</a>
           <button type="button" className="btn primary" onClick={pdf} disabled={busy}>
             <Download />
             PDF
           </button>
-        }
         <button className="btn outline" onClick={() => window.print()}>
           <Printer />
           {t('Print', 'प्रिंट')}

@@ -1,3 +1,4 @@
+import {campaign} from './registers.js'
 import { check, identity, localTime, parseEntry } from '../domain/accounts.js'
 import { equal, hmac, random } from '../utils/auth.js'
 import { limit } from '../middleware/rateLimit.js'
@@ -100,6 +101,11 @@ export function payments(db, cfg, fetcher = fetch) {
     const s = await settings(db)
     check(s.takeDonations, 'Online donations are paused.', 403)
     const input = parseEntry(req.body, true)
+    if(req.body.campaign){
+     check(!req.body.dueId&&!req.body.rentalId)
+     Object.assign(input,await campaign(db,req.body.campaign,input.fund))
+     check((await db.collection('registers').findOne({_id:input.campaign})).end>=localTime().slice(0,10),'Campaign closed.')
+    }
     const rid = req.body.rentalId
     let house
     if (req.body.dueId !== undefined) {
@@ -259,7 +265,7 @@ export function payments(db, cfg, fetcher = fetch) {
         'Razorpay',
         original.org,
         {
-          originalId: original.id,
+          originalId: original.id,...(original.campaign?{campaign:original.campaign}:{}),
           ...(original.dueId ? { dueId: original.dueId } : {}),
           test,
           ...(original.rentalId ? { rentalId: original.rentalId, itemId: original.itemId } : {}),

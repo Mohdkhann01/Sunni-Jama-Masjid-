@@ -20,8 +20,8 @@ export const fontNames = {
   hi: 'NotoSansDevanagari-Regular',
   ur: 'NotoNaskhArabic-Regular',
 }
-function sheet(fonts, title, author) {
-  const pdf = new PDFDocument({ size: 'A4', margin: 0, font: null, info: { Title: title, Author: author } })
+function sheet(fonts, title, author, size='A4') {
+  const pdf = new PDFDocument({ size, margin: 0, font: null, info: { Title: title, Author: author } })
   const bytes = toBytes(pdf)
   for (const [k, src] of Object.entries(fonts)) pdf.registerFont(k, src)
   const line = (txt, x, y, size = 12, col = dark, b = false, w = 465, align = 'left') => {
@@ -66,14 +66,37 @@ function qr(pdf, text, x, y, size) {
   pdf.fill('#102821')
   pdf.link(x, y, size, size, text)
 }
+function spell(n) {
+ const small='zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ')
+ if(n<20)return small[n]
+ for(const [unit,name] of [[10000000,'crore'],[100000,'lakh'],[1000,'thousand'],[100,'hundred']]){
+ if(n>=unit)return spell(Math.floor(n/unit))+' '+name+(n%unit?' '+spell(n%unit):'')
+ }
+ return 'zero ten twenty thirty forty fifty sixty seventy eighty ninety'.split(' ')[Math.floor(n/10)]+(n%10?' '+small[n%10]:'')
+}
 export function renderReceipt(fonts, e, base) {
-  const { pdf, bytes, line, rule } = sheet(fonts, e.id, e.org.masjid)
+  const { pdf, bytes, line, rule } = sheet(fonts, e.id, e.org.masjid,e.thermal?[227,480]:undefined)
   const school = e.fund === 'madrasa',
     income = e.type === 'income',
     bad = e.status === 'void'
   const color = school ? '#13546a' : '#036346',
     accent = school ? '#c79037' : '#68be95',
     soft = school ? '#eff7fa' : '#ecf8f1'
+  const brand=e.brand||{}
+  const labels={Hindi:['प्राप्तकर्ता','विवरण','भुगतान विधि','मोबाइल / संदर्भ','जारीकर्ता','स्थिति','दाता'],Urdu:['وصول کنندہ','تفصیل','ادائیگی','رابطہ','جاری کنندہ','حالت','عطیہ دہندہ']}[brand.language]
+  const words='Rupees '+spell(Math.floor(e.paise/100))+(e.paise%100?' and '+spell(e.paise%100)+' paise':'')+' only'
+  function drawImage(src,x,y,w,h){
+   if(!src)return
+   try { pdf.image(Buffer.from(src.split(',')[1],'base64'),x,y,{fit:[w,h]}) }catch{ /* Ignore unreadable branding */ }
+  }
+  if(e.thermal){
+   const fields=[school?e.org.madrasa:e.org.masjid,e.org.village,(bad?'VOID ':'')+(e.test?'TEST ':'')+(income?'Receipt':'Expense voucher'),e.id,e.when+' IST',e.party,e.purpose,e.mode,e.masked||'',money(e.paise)]
+   fields.forEach((v,i)=>line(v,12,16+28*i,i===9?14:9,color,true,202,'center'))
+   qr(pdf,(base||'').replace(/\/$/,'')+'/verify.html#'+e.id,63,305,100)
+   line(brand.footer||'Verify by scanning the QR code',12,424,8,muted,false,202,'center')
+   pdf.end()
+   return bytes
+  }
   pdf.roundedRect(30, 30, 535, 780, 14).lineWidth(1).stroke('#c8e0d5')
   if (school) {
     pdf.roundedRect(42, 42, 511, 119, 9).fill(soft)
@@ -104,8 +127,16 @@ export function renderReceipt(fonts, e, base) {
   pdf.roundedRect(56, 244, 483, 82, 8).fill(soft)
   line(income ? 'Amount received' : 'Amount paid', 73, 255, 10, muted)
   line(money(e.paise), 73, 274, 23, bad ? '#b02637' : color, true, 426)
+  line(words,58,328,8,dark,false,479)
+  if(!bad&&!e.test){
+    drawImage(brand.stamp,385,642,60,37)
+    drawImage(brand.signature,449,642,85,37)
+  }
+  drawImage(brand.logo,490,169,45,34)
+  line(brand.footer||'',174,766,8,muted,false,350)
   pdf.save().opacity(0.058)
-  symbol(pdf, school, color, 173, 383, 4.2)
+  if(brand.watermark)drawImage(brand.watermark,195,390,205,194)
+  else symbol(pdf, school, color, 173, 383, 4.2)
   pdf.restore()
   const rows = [
     [income ? 'Received from' : 'Paid to', e.party],
@@ -117,7 +148,7 @@ export function renderReceipt(fonts, e, base) {
   ]
   rows.forEach(([k, v], idx) => {
     const y = 350 + 51 * idx
-    line(k, 57, y, 10, muted, false, 126)
+    line(labels?.[idx===0&&income?6:idx]||k, 57, y, 10, muted, false, 126)
     line(v, 184, y, 12, dark, true, 354)
     rule(y + 34)
   })

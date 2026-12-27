@@ -1,11 +1,15 @@
 # Sunni Jama Masjid · Ruaza Saifan Patti
+See [V3 setup and permissions](V3.md) for the three new modules.
+
+
+See [v2 upgrade, deployment and daily use](UPGRADE.md) before updating an existing installation.
 
 Home is public. Publish only public information in the notice, prayer times and home text. Settings control the combined totals. Detailed accounts, payments and reports require sign-in.
 Masjid aur Madrasa ka MERN accounting project do folders mein hai. Dono ke liye alag package.json, package-lock.json, tests aur setup guide hain.
 
 | Folder | Ismein kya milega |
 | --- | --- |
-| [frontend](frontend/README.md) | React, Vite, 18 pages, Hindi aur English UI, forms, admin dashboard, rental screens aur CSS |
+| [frontend](frontend/README.md) | React, Vite, 19 pages, Hindi aur English UI, forms, admin dashboard, rental screens aur CSS |
 | [backend](backend/README.md) | Node.js, Express, MongoDB, login, permissions, ledger, rental calculations, PDF, WhatsApp aur Razorpay |
 
 **Pichhle version se upgrade kar rahe hain?** Pehle purane project ka .env nayi directory mein backend/.env ke naam se rakhein. Purana MONGODB_URI aur DB_NAME use karein. Login, records aur receipt IDs usi database mein rahenge. Purane server ko band karke naya server start karein. Frontend aur backend ka yahi version saath use karein.

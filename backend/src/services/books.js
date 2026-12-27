@@ -1,0 +1,203 @@
+import writeExcelFile from 'write-excel-file/node'
+import { localTime, check, clean, amountPaise } from '../domain/accounts.js'
+import { can } from './access.js'
+import { mkdir, rename, unlink, readdir } from 'node:fs/promises'
+import { createWriteStream } from 'node:fs'
+import { pipeline } from 'node:stream/promises'
+import { createGzip } from 'node:zlib'
+import { BSON } from 'mongodb'
+import { isAbsolute, join, basename } from 'node:path'
+import { bill } from '../domain/rentals.js'
+
+export async function backup(db, cfg) {
+  if (!cfg.BACKUP_DIR) return
+  check(isAbsolute(cfg.BACKUP_DIR), 'Use an absolute private backup directory.')
+  const dir = cfg.BACKUP_DIR
+  await mkdir(dir, { recursive: true, mode: 0o700 })
+  const path = join(dir, 'sjm-' + localTime().slice(0, 10) + '.ndjson.gz')
+  const files = await readdir(dir)
+  if (files.includes(basename(path))) return
+  async function* records() {
+    for (const { name } of await db.listCollections().toArray()) {
+      if (['limits', 'sessions', 'recovery'].includes(name) || name.startsWith('system.')) continue
+      for await (const doc of db.collection(name).find({})) yield BSON.EJSON.stringify({ name, doc }) + '\n'
+    }
+  }
+  await pipeline(records(), createGzip(), createWriteStream(path + '.tmp', { mode: 0o600 }))
+  await rename(path + '.tmp', path)
+  for (const f of files
+    .filter((f) => /^sjm-\d{4}-\d\d-\d\d\.ndjson\.gz$/.test(f))
+    .sort()
+    .slice(0, -13))
+    await unlink(join(dir, f))
+}
+export function books(app, db) {
+  app.get('/api/alerts', async (req, res) => {
+    const u = req.user,
+      admin = can(u, 'houses'),
+      day = localTime().slice(0, 10)
+    const messages = []
+    const rows = await db
+      .collection('entries')
+      .find({ status: 'posted', $or: [{ dueId: { $exists: true } }, { rentalId: { $exists: true } }] })
+      .project({ type: 1, status: 1, paise: 1, rentalId: 1, dueId: 1 })
+      .toArray()
+    for await (const d of db.collection('dues').find(admin ? {} : { owner: u._id })) {
+      const n =
+        d.amount -
+        rows
+          .filter((e) => e.dueId === d._id)
+          .reduce((a, e) => a + (e.type === 'income' ? 1 : -1) * e.paise, 0)
+      if (n > 0)
+        messages.push({
+          message: d.label + ' · ' + d.fund + ' · ' + d.month + ' · ₹' + (n / 100).toFixed(2) + ' due',
+          phone: admin && /^[6-9]\d{9}$/.test(d.owner) ? d.owner : '',
+        })
+    }
+    for await (const item of db
+      .collection('inventory')
+      .find(can(u, 'rentals') ? {} : { 'loans.member': u._id })) {
+      for (const l of item.loans)
+        if (!l.cancelled && (can(u, 'rentals') || l.member === u._id)) {
+          const b = bill(l, rows)
+          if (!l.returned || b.outstanding > 0)
+            messages.push({
+              message:
+                l.item +
+                ' × ' +
+                l.qty +
+                ' · ' +
+                (l.returned ? 'Returned' : l.due < day ? 'Overdue ' + l.due : 'Return by ' + l.due) +
+                ' · ₹' +
+                b.outstanding / 100 +
+                ' due',
+              phone: can(u, 'rentals') ? l.phone : '',
+            })
+        }
+    }
+    if (can(u, 'review'))
+      messages.push({
+        message:
+          (await db.collection('confirmations').countDocuments({ state: 'pending' })) +
+          ' payments awaiting review',
+      })
+    const failures = await db
+      .collection('journal')
+      .countDocuments({
+        path: '/login',
+        actor: u._id,
+        status: 401,
+        at: { $gte: new Date(Date.now() - 86400000) },
+      })
+    if (failures >= 3)
+      messages.push({ message: failures + ' failed sign-ins in 24 hours. Review your sessions.' })
+    res.json(messages)
+  })
+  app.get('/api/books', async (req, res) => {
+    check(can(req.user, 'reports') || can(req.user, 'books'), 'Reporting access required.', 403)
+    const fund = clean(req.query.fund, 10) || 'all'
+    check(['all', 'masjid', 'madrasa'].includes(fund))
+    const from = clean(req.query.from, 10) || '1900-01-01',
+      to = clean(req.query.to, 10) || localTime().slice(0, 10)
+    check(
+      /^\d{4}-\d\d-\d\d$/.test(from) && /^\d{4}-\d\d-\d\d$/.test(to) && from <= to,
+      'Check the date range.'
+    )
+    const filter = fund === 'all' ? {} : { fund }
+    const list = await db
+      .collection('entries')
+      .find(
+        { ...filter, status: 'posted', when: { $lte: to + 'T23:59' } },
+        { projection: { id: 1, mode: 1, paise: 1, when: 1, type: 1, purpose: 1, fund: 1 } }
+      )
+      .sort({ when: 1 })
+      .toArray()
+    const registers = await db
+      .collection('registers')
+      .find({
+        ...filter,
+        deleted: false,
+        kind: { $in: ['opening', 'transfers', 'budgets', 'reconciliation'] },
+      })
+      .toArray()
+    const opening = { Cash: 0, Bank: 0 },
+      closing = { Cash: 0, Bank: 0 },
+      lines = [],
+      monthly = {},
+      purpose = {},
+      today = localTime().slice(0, 10)
+    let income = 0,
+      expense = 0,
+      todayIncome = 0,
+      todayExpense = 0
+    function movement(date, account, delta, description, id, group) {
+      closing[account] += delta
+      if (date < from) opening[account] += delta
+      else lines.push({ date, account, delta, description, id, fund: group })
+    }
+    for (const r of list) {
+      const date = r.when.slice(0, 10),
+        month = date.slice(0, 7),
+        inc = r.type === 'income',
+        n = inc ? r.paise : -r.paise
+      movement(date, r.mode === 'Cash' ? 'Cash' : 'Bank', n, r.purpose, r.id, r.fund)
+      if (date < from) continue
+      if (inc) income += n
+      else expense -= n
+      if (date === today) {
+        if (inc) todayIncome += n
+        else todayExpense -= n
+      }
+      monthly[month] ??= { income: 0, expense: 0 }
+      monthly[month][r.type] += r.paise
+      const cat = r.fund + ' · ' + r.purpose
+      purpose[cat] = (purpose[cat] || 0) + n
+    }
+    for (const r of registers.filter((x) => x.date <= to)) {
+      if (r.kind === 'opening')
+        movement(r.date, r.account, amountPaise(r.amount), 'Opening balance', r._id, r.fund)
+      if (r.kind === 'transfers') {
+        const n = amountPaise(r.amount) * (r.direction === 'Deposit' ? 1 : -1)
+        movement(r.date, 'Bank', n, r.direction, r.reference, r.fund)
+        movement(r.date, 'Cash', -n, r.direction, r.reference, r.fund)
+      }
+    }
+    lines.sort((a, b) => a.date.localeCompare(b.date))
+    const budgets = registers
+      .filter((r) => r.kind === 'budgets' && r.month >= from.slice(0, 7) && r.month <= to.slice(0, 7))
+      .map((r) => ({
+        ...r,
+        spent: list
+          .filter((e) => e.type === 'expense' && e.fund === r.fund && e.when.startsWith(r.month))
+          .reduce((a, e) => a + e.paise, 0),
+      }))
+    const statements = registers
+      .filter((r) => r.kind === 'reconciliation' && r.date === to && r.fund === fund)
+      .map((r) => ({ ...r, difference: Math.round(Number(r.bankBalance) * 100) - closing.Bank }))
+    if (req.query.xlsx) {
+      const raw = [
+        ['Date', 'Book', 'Fund', 'INR', 'Category', 'Reference'],
+        ...lines.map((l) => [l.date, l.account, l.fund, l.delta / 100, l.description, l.id]),
+      ]
+      const buf = await writeExcelFile(
+        raw.map((row) => row.map((value) => ({ value, type: typeof value === 'number' ? Number : String })))
+      ).toBuffer()
+      return res.attachment('accounts.xlsx').send(buf)
+    }
+    res.json({
+      opening,
+      closing,
+      income,
+      expense,
+      todayIncome,
+      todayExpense,
+      lines,
+      monthly,
+      purpose,
+      budgets,
+      statements,
+      homes: await db.collection('houses').countDocuments(),
+      pending: await db.collection('confirmations').countDocuments({ state: 'pending' }),
+    })
+  })
+}

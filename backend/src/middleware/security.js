@@ -55,7 +55,7 @@ export function configureHTTP(app, cfg) {
 export function attachSession(app, db, cfg, { cookie, origin, secure }) {
   const users = db.collection('users'),
     sessions = db.collection('sessions')
-  app.use('/api', express.json({ limit: '16kb' }), async (req, res, next) => {
+  app.use('/api', express.json({ limit: '1mb' }), async (req, res, next) => {
     if (!['GET', 'HEAD'].includes(req.method)) {
       const localDev =
         cfg.NODE_ENV === 'development' &&

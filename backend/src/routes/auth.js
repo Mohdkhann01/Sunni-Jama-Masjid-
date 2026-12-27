@@ -1,3 +1,4 @@
+import {checkCode} from '../services/access.js'
 import { check, clean, userName } from '../domain/accounts.js'
 import { credentials, digest, random, safeUser, verify } from '../utils/auth.js'
 import { requireAdmin } from '../middleware/security.js'
@@ -23,6 +24,7 @@ export function authRoutes(app, db, { cookie, options }) {
     const token = random()
     await sessions.insertOne({
       _id: digest(token),
+      created:new Date(),device:(req.get("user-agent")||"").slice(0,120),
       name,
       version: u.version,
       expireAt: new Date(Date.now() + 8 * oneHour),
@@ -59,21 +61,22 @@ export function authRoutes(app, db, { cookie, options }) {
     await limit(db, 'login-user', name, 12)
     const u = await users.findOne({ _id: name })
     check((await checkPassword(u, req.body.password)) && u?.active, 'Username or password is incorrect.', 401)
+    await checkCode(db,u,req.body.code)
     await signIn(req, res, u)
   })
   app.post('/api/logout', async (req, res) => {
     if (req.sessionId) await sessions.deleteOne({ _id: req.sessionId })
     res.clearCookie(cookie, options).json({ ok: true })
   })
-  app.post('/api/password', requireAdmin, async (req, res) => {
+  app.post('/api/password', (req,res,next)=>{check(req.user,'Login required',401);next()}, async (req, res) => {
     await limit(db, 'password', req.user._id, 6)
     check(await checkPassword(req.user, req.body.current), 'Current password is incorrect.', 403)
     const changes = await credentials(req.body.password)
-    await users.updateOne({ _id: req.user._id, version: req.user.version }, { $set: changes })
+    await users.updateOne({ _id: req.user._id, version: req.user.version }, { $set: changes, $unset:{resetHash:''} })
     await sessions.deleteMany({ name: req.user._id })
     res.clearCookie(cookie, options).json({ ok: true })
   })
-  app.get('/api/users', requireAdmin, async (_req, res) =>
+  app.get('/api/users', (req,res,next)=>req.user?.rights?.includes('rentals')?next():requireAdmin(req,res,next), async (_req, res) =>
     res.json((await users.find({}).toArray()).map((u) => ({ ...safeUser(u), fullName: u.fullName || '' })))
   )
   app.post('/api/users', requireAdmin, async (req, res) => {

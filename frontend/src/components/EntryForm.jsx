@@ -149,6 +149,19 @@ export function EntryForm({ fund, type, close, saved, data }) {
             />
           </label>
           <label>
+            Campaign (optional)
+            <select key={f} name="campaign">
+              <option value="">General</option>
+              {data.showcase
+                ?.filter((c) => c.kind === 'campaigns' && c.fund === f)
+                .map((c) => (
+                  <option key={c._id} value={c._id}>
+                    {c.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label>
             {t('Purpose', 'वजह')}
             <input
               key={k + f}

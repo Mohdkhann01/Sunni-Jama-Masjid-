@@ -1,3 +1,4 @@
+import { Recovery } from './Security.jsx'
 import { page } from '@/utils/display.js'
 import { useState } from 'react'
 import { LockKeyhole } from 'lucide-react'
@@ -20,7 +21,7 @@ export function Login({ data }) {
       delete fields.confirm
       const current = await api(signup ? 'register' : 'login', fields)
       const dest = new URLSearchParams(location.search).get('next') || page
-      if (page === 'donate' || page === 'pay' || page === 'guide') {
+      if (page === 'donate' || page === 'pay' || page === 'guide' || page === 'tools') {
         location.reload()
         return
       }
@@ -97,6 +98,10 @@ export function Login({ data }) {
                   <input name="name" autoComplete="username" minLength={3} maxLength={40} required />
                 </label>
                 <Secret label={t('Password', 'पासवर्ड')} name="password" login />
+                <label>
+                  Authenticator code (if enabled)
+                  <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} name="code" />
+                </label>
               </>
             )}
             <Notice error>{error}</Notice>
@@ -123,6 +128,7 @@ export function Login({ data }) {
             </button>
           </form>
         )}
+        {!signup && !data.user && <Recovery />}
         <a className="link" href="/">
           {t('Back to Home', 'होम पर वापस जाएँ')}
         </a>

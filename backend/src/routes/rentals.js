@@ -1,3 +1,4 @@
+import {validateImage} from '../services/registers.js'
 import { funds, identity, check } from '../domain/accounts.js'
 import { changeRental, rentalView } from '../domain/rentals.js'
 import { settings } from '../db/connection.js'
@@ -43,6 +44,7 @@ export function rentalRoutes(app, db, cfg, fetcher) {
   app.post('/api/rentals', requireAdmin, async (req, res) => {
     await limit(db, 'rent', req.user._id, 200)
     const b = req.body
+    if(b.photo)validateImage(b.photo)
     check(typeof b.requestId === 'string' && /^[a-f0-9-]{36}$/i.test(b.requestId))
     const user = safeUser(req.user)
     if (b.action === 'add') {

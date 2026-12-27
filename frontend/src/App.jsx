@@ -1,3 +1,4 @@
+import { Tools } from './pages/Tools.jsx'
 import { Community } from './pages/Community.jsx'
 import { Ledger } from '@/pages/admin/Ledger.jsx'
 import { useEffect, useState } from 'react'
@@ -25,11 +26,13 @@ export function App() {
     if (data && page === 'settings' && location.hash === '#razorpay')
       document.getElementById('razorpay')?.scrollIntoView({ block: 'center' })
   }, [data])
+  const { data: showcase = [] } = useData('showcase', revision)
   const params = new URLSearchParams(location.search)
   const review = params.has('review')
   const checkout = params.has('month') || params.has('rent') || params.has('due')
   const Page =
     {
+      tools: Tools,
       pay: review ? PaymentHistory : checkout ? PayCheckout : Community,
       guide: Community,
       index: Home,
@@ -46,15 +49,37 @@ export function App() {
     }[page] || Ledger
   return (
     <>
-      <Header data={data} />
+      <div className="vtop">
+        <a href="/guide.html">{t('Prayer & calendar', 'नमाज़ और कैलेंडर')}</a>
+        <button
+          onClick={() => {
+            localStorage.setItem('sjm-language', localStorage.getItem('sjm-language') === 'ur' ? 'en' : 'ur')
+            location.reload()
+          }}
+        >
+          اردو / EN
+        </button>
+        <button
+          onClick={() => {
+            document.body.dataset.dark = document.body.dataset.dark === 'yes' ? 'no' : 'yes'
+            localStorage.setItem('theme', document.body.dataset.dark)
+          }}
+        >
+          ◐ {t('Theme', 'थीम')}
+        </button>
+      </div>
+      <Header
+        data={data && { ...data, org: { ...data.org, logo: showcase.find((x) => x.kind === 'brand')?.logo } }}
+      />
       {data?.user && (
         <div className="sjbar">
           {[
+            ['tools', t('Workspace', 'प्रबंधन')],
             ['pay', t('Pay', 'भुगतान')],
             ['donate', t('Donate', 'दान')],
             [
               'pay?review',
-              data.user.role === 'admin'
+              data.user.role === 'admin' || data.user.rights?.includes('review')
                 ? t('Confirm payments', 'भुगतान की पुष्टि')
                 : t('Payment status', 'भुगतान की स्थिति'),
             ],
@@ -90,10 +115,10 @@ export function App() {
           </button>
         </main>
       ) : data ? (
-        !data.user && page !== 'verify' && page !== 'index' ? (
+        !data.user && page !== 'verify' && page !== 'index' && page !== 'guide' ? (
           <Login data={data} />
         ) : (
-          <Page {...{ data, range, setRange, refresh }} />
+          <Page {...{ data: { ...data, showcase }, range, setRange, refresh }} />
         )
       ) : (
         <main aria-busy={loading} className="wrap loading">
@@ -101,6 +126,22 @@ export function App() {
         </main>
       )}
       <Footer data={data} />
+      <div className="vbottom">
+        {[
+          ['/', t('Home', 'होम')],
+          ['/donate.html', t('Donate', 'दान')],
+          ['/pay.html', t('Pay', 'भुगतान')],
+          ['/verify.html', t('Verify', 'जाँच')],
+          [
+            data?.user ? '/tools.html' : '/login.html',
+            data?.user ? t('Account', 'खाता') : t('Login', 'लॉग इन'),
+          ],
+        ].map(([url, title]) => (
+          <a key={url} href={url}>
+            {title}
+          </a>
+        ))}
+      </div>
     </>
   )
 }

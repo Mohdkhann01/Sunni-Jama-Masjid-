@@ -32,6 +32,8 @@ export async function ensure(db) {
   await Promise.all([
     db.collection('confirmations').createIndex({ slot: 1 }, { unique: true, sparse: true }),
     db.collection('confirmations').createIndex({ reference: 1 }, { unique: true, sparse: true }),
+    db.collection('registers').createIndex({slot:1},{unique:true,sparse:true}),
+    entries.createIndex({manualRefund:1},{unique:true,sparse:true}),
     entries.createIndex({ id: 1 }, { unique: true }),
     entries.createIndex({ key: 1 }, { unique: true }),
     entries.createIndex({ rentalId: 1, status: 1 }, { sparse: true }),

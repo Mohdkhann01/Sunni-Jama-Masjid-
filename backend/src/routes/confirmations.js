@@ -1,3 +1,4 @@
+import {campaign,controls,validateImage} from '../services/registers.js'
 import { randomUUID } from 'node:crypto'
 import { check, clean, localTime, identity, parseEntry, purposes } from '../domain/accounts.js'
 import { bill } from '../domain/rentals.js'
@@ -94,11 +95,16 @@ export function confirmations(app, db) {
         fund: r.input.fund,
         amount: r.input.paise,
         mode: r.input.mode,
-        ...(admin ? { party: r.input.party, phone: r.input.phone, ref: r.input.ref, payer: r.payer } : {}),
+        ...(admin ? { proof:!!r.proof,party: r.input.party, phone: r.input.phone, ref: r.input.ref, payer: r.payer } : {}),
       }))
     )
   })
-  app.post('/api/confirmations', async (req, res) => {
+  app.get('/api/proof/:id',requireAdmin,async(req,res)=>{
+ const r=await requests.findOne({_id:req.params.id})
+ check(r?.proof,'Proof unavailable',404)
+ res.type(r.proof.startsWith('data:image/png')?'png':'jpg').send(Buffer.from(r.proof.split(',')[1],'base64'))
+ })
+ app.post('/api/confirmations', async (req, res) => {
     const b = req.body,
       payer = req.user._id
     await limit(db, 'manual-request', payer, 30)
@@ -120,10 +126,15 @@ export function confirmations(app, db) {
         purposes[input.fund].income.includes(input.purpose) && input.purpose !== 'Shop Rent',
         'Select a donation purpose.'
       )
+    check((await controls(db)).modes.includes(input.mode),'This payment method is disabled.')
+    if(kind==='Donation'&&b.campaign){
+     Object.assign(input,await campaign(db,b.campaign,input.fund))
+     check((await db.collection('registers').findOne({_id:input.campaign})).end>=localTime().slice(0,10),'Campaign closed.')
+    }
     if (input.mode === 'Other') check(input.ref, 'Describe the payment method.')
     const r = {
       _id: randomUUID(),
-      state: 'pending',
+      state: 'pending',proof:validateImage(b.proof),
       payer,
       kind,
       input,

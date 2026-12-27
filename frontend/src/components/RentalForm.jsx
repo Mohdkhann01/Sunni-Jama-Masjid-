@@ -1,3 +1,4 @@
+import { Photo } from './Photo.jsx'
 import { requestId } from '@/utils/requestId.js'
 import { useData } from '@/hooks/useData.js'
 import { useState, useRef } from 'react'
@@ -93,6 +94,53 @@ export function RentalForm({ action, fund, actions, item, loan, close, done, dat
               </Select>
             </label>
           </div>
+        )}
+        {editing && (
+          <label>
+            Item photo
+            <Photo name="photo" initial={item?.photo} />
+          </label>
+        )}
+        {issue && (
+          <div className="columns">
+            <label>
+              Deposit held separately ₹<input name="deposit" type="number" min="1" step=".01" />
+            </label>
+            <label>
+              Late fee per day ₹<input name="lateFee" type="number" min="1" step=".01" />
+            </label>
+          </div>
+        )}
+        {action === 'return' && (
+          <>
+            <label>
+              Units returned
+              <input
+                type="number"
+                required
+                name="returnQty"
+                min="1"
+                defaultValue={loan.qty - (loan.parts || []).reduce((n, p) => n + p.qty, 0)}
+              />
+            </label>
+            <label>
+              Condition
+              <select name="condition">
+                <option>Good</option>
+                <option>Damaged</option>
+                <option>Lost</option>
+              </select>
+            </label>
+            <label>
+              Additional damage charge ₹<input type="number" min="1" step=".01" name="damage" />
+            </label>
+            {loan.deposit > 0 && (
+              <label className="check-row">
+                <input type="checkbox" name="depositReturned" />
+                Deposit returned on final return
+              </label>
+            )}
+          </>
         )}
         {action === 'edit' && (
           <label className="check-row">
