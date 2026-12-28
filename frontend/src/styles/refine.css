@@ -296,18 +296,3 @@
     margin-bottom: 16px;
   }
 }
-@media screen {
-  .community-footer {background:#103b31;color:#edf8f2;padding:48px 0 18px;}
-  .community-footer .footer-grid {display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:36px;}
-  .community-footer section {display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-width:0;}
-  .community-footer h3 {font-size:1rem;color:#fff;margin:0 0 8px;}
-  .community-footer p,.community-footer a:not(.brand),.community-footer .brand small {color:#c5ddd3;overflow-wrap:anywhere;}
-  .community-footer .brand strong {color:#fff;}
-  .community-footer .footer-bottom {display:flex;justify-content:space-between;flex-wrap:wrap;gap:14px;border-top:1px solid #ffffff26;margin-top:32px;padding-top:18px;font-size:.85rem;color:#c5ddd3;}
-  .login-v4 .login-art img {width:100%;height:100%;object-fit:cover;position:absolute;inset:0;}
-  .login-v4 .login-form {gap:17px;padding:clamp(24px,4vw,52px);}
-  .login-v4 .login-eyebrow {font-size:.72rem;font-weight:700;letter-spacing:.15em;color:var(--muted);}
-  .login-v4 .login-form h1 {margin:0;line-height:1.15;}
-  .login-v4 .login-form input:focus-visible,.community-footer a:focus-visible {outline:2px solid #35a77c;outline-offset:3px;}
-  @media(max-width:760px){.community-footer .footer-grid {grid-template-columns:1fr;gap:24px;}.community-footer {padding-bottom:85px;}.login-v4 .login-form {padding:24px;}}
-}

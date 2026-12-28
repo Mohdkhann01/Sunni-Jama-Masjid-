@@ -1,31 +1,29 @@
+import { publicDirectory } from '../domain/directory.js'
 import { check, identity, parseSettings, modes, purposes } from '../domain/accounts.js'
 import { settings } from '../db/connection.js'
 import { report } from '../db/ledger.js'
 import { safeUser } from '../utils/auth.js'
 import { requireAdmin } from '../middleware/security.js'
 import { limit } from '../middleware/rateLimit.js'
-import { missingRazorFields, razorReady, testMode } from '../services/payments.js'
+
 import { waEnabled } from '../services/whatsapp.js'
 
 export function accountRoutes(app, db, cfg) {
   const status = (s) => ({
-    donations: s.takeDonations && razorReady(cfg),
-    test: testMode(cfg),
-    paymentsReady: razorReady(cfg),
-    missingRazorFields: missingRazorFields(cfg),
+    donations: !!(s.takeDonations && (s.masjidUpi || s.madrasaUpi)),
+    test: false,
+    paymentsReady: !!(s.masjidUpi || s.madrasaUpi),
     whatsapp: waEnabled(cfg),
   })
   const summary = (privateData) => async (req, res) => {
     const s = await settings(db)
+    const org = { ...identity(s), directory: publicDirectory(s.directory) }
     if (!req.user) {
       const fields = [
         'notice',
         'homeTitle',
         'homeSubtitle',
         'homeDescription',
-        'contactAddress',
-        'contactPhone',
-        'contactEmail',
         'Fajr',
         'Dhuhr',
         'Asr',
@@ -36,7 +34,15 @@ export function accountRoutes(app, db, cfg) {
       const text = (await db.collection('community').findOne({ _id: 'guide' }))?.text || {}
       const content = Object.fromEntries(fields.map((key) => [key, text[key] || '']))
       const { all } = await report(db, {}, s, false)
-      return res.json({ org: identity(s), user: null, content, homeTotals: all })
+      return res.json({
+        org,
+        donations: status(s).donations,
+        formOptions: { purposes },
+        user: null,
+        content,
+        homeTotals: all,
+        mailEnabled: app.locals.mail.enabled,
+      })
     }
     const result = await report(db, privateData || s.showMonths ? req.query : {}, s, privateData)
     const options = structuredClone(purposes)
@@ -49,7 +55,7 @@ export function accountRoutes(app, db, cfg) {
         }
     }
     res.json({
-      org: identity(s),
+      org,
       content: (await db.collection('community').findOne({ _id: 'guide' }))?.text || {},
       formOptions: {
         modes: req.user.role === 'admin' && !req.user.delegated ? modes : [],
@@ -80,8 +86,8 @@ export function accountRoutes(app, db, cfg) {
   app.post('/api/settings', requireAdmin, async (req, res) => {
     const s = parseSettings(req.body)
     check(
-      !s.takeDonations || razorReady(cfg),
-      'Configure Razorpay in the server environment before enabling donations.'
+      !s.takeDonations || s.masjidUpi || s.madrasaUpi,
+      'Enter at least one UPI ID before enabling payments.'
     )
     await db
       .collection('config')

@@ -48,17 +48,18 @@ export function Payments({ pdf, reload }) {
       window.removeEventListener('online', recheck)
     }
   }, [revision, reload])
+  if (!busy && !error && !rows.length) return null
   return (
     <section className="panel stack">
       <div className="line">
-        <h3>Razorpay · {t('Payment status', 'भुगतान की स्थिति')}</h3>
+        <h3>Previous transactions · {t('Payment status', 'भुगतान की स्थिति')}</h3>
         <button className="btn outline" disabled={busy} onClick={() => refresh((n) => n + 1)}>
           {busy ? t('Loading', 'लोड हो रहा है') : t('Recheck payment', 'भुगतान फिर जाँचें')}
         </button>
       </div>
       {error && <p role="alert">{error}</p>}
       {!busy && !error && !rows.length && (
-        <p>{t('Online payments will appear here.', 'ऑनलाइन भुगतान यहाँ दिखेंगे।')}</p>
+        <p>{t('No earlier gateway payments.', 'ऑनलाइन भुगतान यहाँ दिखेंगे।')}</p>
       )}
       {rows.some((x) => x.state === 'Pending' || x.review) && (
         <strong>

@@ -3,20 +3,212 @@ import { HandHeart, LockKeyhole, ShieldCheck } from 'lucide-react'
 import { api } from '@/api/client.js'
 import { funds, t, nameOf, money } from '@/utils/display.js'
 import { Notice, FundIcon, Select, Consent } from '@/components/Controls.jsx'
-import { Receipt } from '@/components/Receipt.jsx'
 
-function loadRazorpay() {
-  if (window.Razorpay) return Promise.resolve()
-  return new Promise((resolve, reject) => {
-    const js = document.createElement('script')
-    js.src = 'https://checkout.razorpay.com/v1/checkout.js'
-    js.onload = resolve
-    js.onerror = () => reject(new Error('Could not load Razorpay Checkout.'))
-    document.head.append(js)
-  })
+import { useRef } from 'react'
+import { ArrowLeft, ArrowRight, Copy, X, Smartphone, QrCode } from 'lucide-react'
+import './checkout.css'
+
+function UpiCheckout({ quote, close, busy, error, start, utr, setUtr }) {
+  const modal = useRef(null)
+  const [verify, next] = useState(false)
+  const [copy, setCopy] = useState('')
+  const [showQR, toggle] = useState(true)
+  useEffect(() => {
+    const el = modal.current
+    el.showModal()
+    return () => el.close()
+  }, [])
+  useEffect(() => {
+    modal.current.scrollTop = 0
+    if (verify) modal.current.querySelector('input')?.focus()
+  }, [verify])
+  async function copyId() {
+    try {
+      await navigator.clipboard.writeText(quote.receiver)
+      setCopy('Copied')
+    } catch {
+      setCopy('Select the ID to copy it manually')
+    }
+  }
+  return (
+    <dialog
+      id="upi-step"
+      ref={modal}
+      aria-labelledby="checkout-title"
+      onCancel={(e) => {
+        e.preventDefault()
+        if (!busy) close()
+      }}
+    >
+      <div className="up-order">
+        <div className="up-top">
+          <span>
+            <img width="34" height="34" src="/mark.svg" alt="" />
+            {quote.payee}
+          </span>
+          <button type="button" disabled={busy} aria-label="Close checkout" onClick={close}>
+            <X size={20} />
+          </button>
+        </div>
+        <p>
+          {nameOf(quote.form.fund)} ·{' '}
+          {quote.form.dueId ? 'House dues' : quote.form.rentalId ? 'Rent' : quote.form.purpose}
+        </p>
+        <strong>{money(quote.amount)}</strong>
+        <div className="up-line">
+          <span>1 · {t('Pay', 'भुगतान')}</span>
+          <span className={verify ? '' : 'up-dim'}>2 · {t('Reference', 'संदर्भ')}</span>
+          <span className="up-dim">3 · {t('Receipt', 'रसीद')}</span>
+        </div>
+      </div>
+      <form onSubmit={verify ? start : (e) => e.preventDefault()} className="up-body">
+        <h2 id="checkout-title">
+          {verify ? t('Enter UPI reference', 'UPI संदर्भ भरें') : t('Pay with UPI', 'UPI से भुगतान करें')}
+        </h2>
+        <div className="up-id">
+          <span>{quote.receiver}</span>
+          <button type="button" onClick={copyId} aria-label="Copy UPI ID">
+            <Copy size={16} />
+          </button>
+        </div>
+        {copy && <small role="status">{copy}</small>}
+        {!verify ? (
+          <>
+            <a className="btn primary" href={quote.link}>
+              <Smartphone size={18} />
+              {t('Open UPI app', 'UPI ऐप खोलें')}
+            </a>
+            <small>Google Pay · PhonePe · Paytm · Other UPI apps</small>
+            <button
+              className="up-toggle"
+              type="button"
+              aria-expanded={showQR}
+              onClick={() => toggle(!showQR)}
+            >
+              <QrCode size={18} />
+              {showQR ? t('Hide QR code', 'QR कोड छुपाएँ') : t('Show QR code', 'QR कोड देखें')}
+            </button>
+            {showQR && <img className="up-qr" alt="Scan this UPI QR to pay" src={quote.qr} />}
+            <small>
+              {t(
+                'Check the payee and amount in your app. Enter your PIN only in the UPI app.',
+                'ऐप में नाम और राशि जाँचें। PIN सिर्फ़ UPI ऐप में डालें।'
+              )}
+            </small>
+            <button type="button" className="btn outline" onClick={() => next(true)}>
+              {t('Already paid? Enter UTR', 'भुगतान हो गया? UTR भरें')} <ArrowRight size={17} />
+            </button>
+          </>
+        ) : (
+          <>
+            <label>
+              UPI reference (12-digit UTR)
+              <input
+                required
+                autoComplete="off"
+                inputMode="numeric"
+                maxLength={12}
+                pattern="[0-9]{12}"
+                value={utr}
+                onChange={(e) => setUtr(e.target.value.replace(/\D/g, ''))}
+                placeholder="Enter after paying"
+              />
+            </label>
+            <small>
+              {t(
+                'Open transaction details in your UPI app. Copy the 12-digit UPI reference, not your PIN.',
+                'UPI ऐप में भुगतान की जानकारी खोलकर 12 अंकों का UTR कॉपी करें।'
+              )}
+            </small>
+            <Notice>
+              {t(
+                'The committee will verify the bank credit before issuing your receipt. Do not pay twice.',
+                'बैंक में पुष्टि के बाद रसीद मिलेगी। दोबारा भुगतान न करें।'
+              )}
+            </Notice>
+            <Notice error>{error}</Notice>
+            <button type="submit" className="btn primary" disabled={busy || utr.length !== 12}>
+              {busy ? 'Please wait…' : t('Submit for verification', 'जाँच के लिए भेजें')}
+            </button>
+            <button type="button" className="up-toggle" disabled={busy} onClick={() => next(false)}>
+              <ArrowLeft size={16} /> Back to QR
+            </button>
+          </>
+        )}
+      </form>
+    </dialog>
+  )
 }
+function Track({ token }) {
+  const [row, set] = useState(null),
+    [error, fail] = useState('')
+  async function refresh() {
+    fail('')
+    try {
+      set(await api('upi/status', { token }))
+    } catch (e) {
+      fail(e.message)
+    }
+  }
+  useEffect(() => {
+    refresh()
+  }, [])
+  useEffect(() => {
+    if (!['pending', 'processing'].includes(row?.state)) return
+    const timer = setInterval(() => {
+      if (!document.hidden) refresh()
+    }, 15000)
+    return () => clearInterval(timer)
+  }, [row?.state])
+  return (
+    <main className="wrap narrow">
+      <section className="panel stack">
+        <h1 aria-live="polite">
+          {row?.state === 'confirmed'
+            ? 'Payment confirmed'
+            : row?.state === 'rejected'
+              ? 'Payment rejected'
+              : row
+                ? 'Awaiting admin verification'
+                : 'Payment status'}
+        </h1>
+        {row && (
+          <strong>
+            {nameOf(row.fund)} · {money(row.amount)}
+          </strong>
+        )}
+        <Notice error>{error}</Notice>
+        {row?.receipt ? (
+          <a className="btn primary" href={'/api/copy/' + row.receipt + '/pdf'}>
+            Download receipt · {row.receipt}
+          </a>
+        ) : (
+          <>
+            <p>
+              {row?.reason ||
+                'The committee checks your UTR against the bank statement before issuing a receipt. Do not pay again.'}
+            </p>
+            {['pending', 'processing'].includes(row?.state) && (
+              <small>Checking for updates every 15 seconds while this page is open.</small>
+            )}
+            <button className="btn primary" onClick={refresh}>
+              Refresh status
+            </button>
+          </>
+        )}
+        <label>
+          Save this private link to check later
+          <input readOnly value={location.href} onFocus={(e) => e.target.select()} />
+        </label>
+        <a href="/contact.html">Contact committee</a>
+      </section>
+    </main>
+  )
+}
+
 export function Donate({ data }) {
   const query = new URLSearchParams(location.search)
+  if (location.hash.startsWith('#track=')) return <Track token={location.hash.slice(7)} />
   if (['due', 'rent', 'month'].some((k) => query.has(k)))
     return (
       <main className="wrap">
@@ -81,7 +273,7 @@ function Checkout({ data, paying = false }) {
     [consent, setConsent] = useState(false)
   const [busy, setBusy] = useState(false),
     [error, errorSet] = useState(''),
-    [receipt, setReceipt] = useState(null)
+    [utr, setUtr] = useState('')
   const [pending, setPending] = useState(null)
   useEffect(() => {
     if (!rentalId) return
@@ -112,36 +304,18 @@ function Checkout({ data, paying = false }) {
       active = false
     }
   }, [rentalId, fund, month, dueId])
-  async function confirm(payment) {
-    errorSet('')
-    setBusy(true)
-    setPending(payment)
-    try {
-      const entry = await api('payments/verify', payment)
-      if (rentalId)
-        setRental((current) =>
-          current ? { ...current, outstanding: Math.max(0, current.outstanding - entry.paise) } : current
-        )
-      setReceipt({ entry, download: { token: payment.token, id: payment.razorpay_order_id } })
-      setPending(null)
-      setAmount('')
-    } catch (e) {
-      errorSet(
-        e.message +
-          ' ' +
-          t('Keep this payment ID and do not pay again. ', 'दोबारा भुगतान न करें। भुगतान आईडी ') +
-          payment.razorpay_payment_id
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
   async function start(ev) {
     ev.preventDefault()
-    if (!available || pending || busy || receipt || (paying && !rental?.outstanding)) return
+    if (!available || busy || (paying && !rental?.outstanding)) return
     setBusy(true)
     errorSet('')
     try {
+      if (pending) {
+        const result = await api('upi/submit', { ...pending.form, receiver: pending.receiver, utr })
+        history.replaceState(null, '', '/donate.html#track=' + result.token)
+        location.reload()
+        return
+      }
       const form = {
         ...Object.fromEntries(new FormData(ev.currentTarget)),
         fund,
@@ -156,24 +330,11 @@ function Checkout({ data, paying = false }) {
       if (!/^[6-9]\d{9}$/.test(phone))
         throw new Error(t('Enter a valid Indian mobile number.', 'सही मोबाइल नंबर दर्ज करें।'))
       if (!form.party.trim()) throw new Error(t('Enter a name.', 'नाम दर्ज करें।'))
-      await loadRazorpay()
-      const order = await api('payments/order', form)
-      const widget = new window.Razorpay({
-        key: order.keyId,
-        order_id: order.orderId,
-        amount: order.amount,
-        currency: 'INR',
-        name: data.org[fund],
-        description:
-          nameOf(fund) + ' • ' + (dueId ? 'House contribution' : rentalId ? 'Rental payment' : form.purpose),
-        theme: { color: '#076348' },
-        prefill: { name: form.party.trim(), contact: '+91' + phone },
-        handler: (r) => confirm({ ...r, token: order.token }),
-        modal: { ondismiss: () => setBusy(false) },
-      })
-      widget.open()
+      const result = await api('upi/quote', form)
+      setPending({ ...result, form })
     } catch (e) {
       errorSet(e.message)
+    } finally {
       setBusy(false)
     }
   }
@@ -195,7 +356,7 @@ function Checkout({ data, paying = false }) {
           <h1>{paying ? t('Pay dues & rent', 'बकाया भुगतान') : t('Donate', 'दान')}</h1>
           <Notice>
             {t(
-              'Razorpay is currently unavailable. For cash or direct UPI, contact the administrator for a receipt.',
+              'Direct UPI is currently unavailable. For cash or direct UPI, contact the administrator for a receipt.',
               'ऑनलाइन भुगतान अभी बंद है। नकद या सीधे UPI भुगतान की रसीद के लिए एडमिन से संपर्क करें।'
             )}
           </Notice>
@@ -226,17 +387,19 @@ function Checkout({ data, paying = false }) {
       </div>
       <form onSubmit={start} className="panel stack">
         <p>
-          {t(
-            'Enter your name, mobile number and the amount you want to pay.',
-            'नाम, मोबाइल नंबर और अपनी पसंद की राशि भरें।'
-          )}
+          {t('Enter your details to generate the payment QR.', 'नाम, मोबाइल नंबर और अपनी पसंद की राशि भरें।')}
         </p>
         {paying && (
           <a className="link" href="/pay.html">
             ← {t('Back to bills', 'बिल देखें')}
           </a>
         )}
-        <fieldset className="stack donation-fields" disabled={busy || !!pending}>
+        <fieldset
+          className="stack donation-fields"
+          hidden={!!pending}
+          style={pending ? { display: 'none' } : undefined}
+          disabled={busy || !!pending}
+        >
           {rentalId ? (
             <Notice>
               {rental
@@ -347,7 +510,7 @@ function Checkout({ data, paying = false }) {
               <input
                 type="tel"
                 name="phone"
-                defaultValue={data.user?.fullName ? data.user.name : ''}
+                defaultValue={/^\d{10}$/.test(data.user?.name || '') ? data.user.name : ''}
                 required
                 maxLength="17"
                 placeholder="+91"
@@ -359,48 +522,43 @@ function Checkout({ data, paying = false }) {
             <input name="anonymous" type="checkbox" />
             {t('Hide my name in public lists', 'सार्वजनिक सूची में मेरा नाम छुपाएँ')}
           </label>
-          <Notice>
-            {t(
-              'Pay through Razorpay. Your receipt is issued automatically after payment confirmation.',
-              'Razorpay से भुगतान करें। भुगतान की पुष्टि होते ही रसीद अपने आप बनेगी।'
-            )}
-          </Notice>
-          {data.test && <Notice error>Razorpay test mode · No real money will be collected.</Notice>}
+
           <Consent checked={consent} onChange={setConsent} />
         </fieldset>
-        <Notice error>{error}</Notice>
-        <a className="link" href="/pay.html#mine">
-          {t('Payment status', 'भुगतान की स्थिति')} →
-        </a>
-        {pending ? (
-          <button type="button" className="btn primary" disabled={busy} onClick={() => confirm(pending)}>
-            {t('Recheck payment', 'भुगतान फिर जाँचें')}
-          </button>
-        ) : (
-          <button
-            type="submit"
-            className="btn primary"
-            disabled={!available || busy || (!!rentalId && !rental?.outstanding)}
-          >
-            <LockKeyhole />
-            {busy ? t('Processing…', 'कृपया रुकें…') : t('Pay with Razorpay', 'Razorpay से भुगतान करें')}
-          </button>
-        )}
-        <small className="center">
-          <ShieldCheck size={16} />
+        <Notice>
           {t(
-            'Your mobile number stays private. Anyone with the receipt ID can verify your name, date and amount.',
-            'फ़ोन नंबर निजी रहेगा। रसीद आईडी से नाम, राशि और तारीख की जाँच हो सकती है।'
+            'The admin checks the bank credit before issuing your receipt.',
+            'बैंक में भुगतान की पुष्टि के बाद ही रसीद बनेगी।'
           )}
+        </Notice>
+        <Notice error>{error}</Notice>
+        <button
+          type="submit"
+          className="btn primary"
+          disabled={busy || !available || (paying && !rental?.outstanding)}
+        >
+          <LockKeyhole />
+          {busy ? 'Please wait…' : t('Continue to UPI', 'UPI से भुगतान करें')}
+        </button>
+        {data.user && (
+          <a className="link" href="/pay.html?review">
+            Payment status →
+          </a>
+        )}
+        <small>
+          <ShieldCheck size={16} /> Your mobile stays private. Anyone with your receipt ID can verify the
+          name, amount and date.
         </small>
       </form>
-      {receipt && (
-        <Receipt
-          {...receipt}
+      {pending && (
+        <UpiCheckout
+          quote={pending}
           close={() => {
-            if (rentalId) location.replace('/pay.html')
-            else location.replace('/pay.html#mine')
+            setPending(null)
+            setUtr('')
+            errorSet('')
           }}
+          {...{ busy, error, start, utr, setUtr }}
         />
       )}
     </main>

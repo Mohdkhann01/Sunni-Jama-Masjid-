@@ -24,6 +24,8 @@ function publicOrigin(raw) {
     /* Missing or malformed URL */
   }
 }
+// Direct UPI deployment. Ignore obsolete gateway credentials even on upgraded hosts.
+for (const key of ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET']) delete cfg[key]
 let client
 try {
   if (cfg.RENDER === 'true' || cfg.RENDER_EXTERNAL_URL || cfg.RENDER_EXTERNAL_HOSTNAME) {

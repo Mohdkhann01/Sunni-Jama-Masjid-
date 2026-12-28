@@ -24,7 +24,7 @@ Check [API health](http://localhost:5000/api/health). The backend can run indepe
 | src/domain | Server validation, form categories, visibility, totals and rental pricing |
 | src/db | MongoDB connections, indexes, queries and posting entries |
 | src/middleware | Origin, sessions, admin checks, HTTP headers and rate limits |
-| src/services | Razorpay, WhatsApp, receipt PDFs, statements and monthly archive |
+| src/services | UPI, WhatsApp, receipt PDFs, statements and monthly archive |
 | src/utils | Password and session helpers |
 | scripts | First admin and password recovery |
 | assets | PDF fonts and their licenses |
@@ -47,7 +47,7 @@ If setup cannot connect, check the MongoDB service, Atlas access list, database 
 - **Settings** mein Madrasa ka actual naam set karein. Default naam “Madrasa” hai. New receipts preserve the names configured at issue time. The mosque illustration and watermark are decorative. They do not identify the actual building.
 - **Settings → Create viewer** creates a member login. Disabling a viewer revokes existing logins. The installation owner can run `npm.cmd run reset-password` in a trusted terminal to reset an existing account. There is no default admin. Public registration creates a viewer only. Mobile numbers are unverified.
 - **Dashboard** se Masjid Income, Masjid Expenses, Madrasa Income ya Madrasa Expenses chunein. Party, amount, date, purpose, payment mode aur zarurat par reference bharein. Income ki receipt aur kharch ka voucher alag banta hai. Notes private rakhein. Public purpose mein phone ya bank detail na likhein.
-- **Receipts** mein ID, naam, number ya reference se search karein. Galat manual entry ko reason ke saath Void karke sahi entry dubara banayen. Void record history mein rehta hai aur total se hat jata hai. Razorpay refunds gateway se initiate karein.
+- **Receipts** mein ID, naam, number ya reference se search karein. Galat manual entry ko reason ke saath Void karke sahi entry dubara banayen. Void record history mein rehta hai aur total se hat jata hai. Direct UPI refunds bank se manually verify karein.
 - The signed-in homepage opens on all-time totals. Settings controls published income, expenses, balance, names, fund breakdown, dates and registers. With either total hidden, the public balance is hidden too. Public lists require fund and date visibility. Private numbers, addresses, payment references and notes stay out of the public lists and viewer exports. Names are initially visible. Use the hide-name option or turn off names in Settings if required. Public information can still be copied manually. Built-in report downloads check the session on the server.
 - **Verify receipt** is open to everyone with a complete ID. A printed QR code opens the same check. It reveals the name, date, amount, account and validity, even if a name is hidden in public lists. Keep the ID private. Anyone with the full ID can download a copy showing only the final four phone digits. A signed-in payer’s confirmed payment has a separate order-bound receipt download valid for 24 hours. It grants no access to report files.
 
@@ -57,7 +57,7 @@ If setup cannot connect, check the MongoDB service, Atlas access list, database 
 2. Choose **Issue on rent**. Fill in borrower, quantity, issue and due dates. Confirm the agreed rate. The rate is saved with that hire. Future changes do not reprice existing hires.
 3. Fixed rent is quantity × rate once. Daily rent is quantity × rate × calendar days, including issue and return dates. Today counts for an open hire. The due date only marks overdue items. Use **Record return** to stop charging and release stock. Outstanding rent remains collectible after return.
 4. **Collect rent** accepts partial or full amounts. Only money received enters that fund's income. The receipt links back to its hire. Do not also enter it as manual income. Voiding a manual rental payment restores the unpaid amount. An unpaid, unreturned issue can be cancelled with a reason.
-5. With online payments and public rental visibility enabled, a visitor can open **Reports → Rental register → Pay rent**, check borrower and item, then enter payer name, mobile and an amount up to the outstanding rent. Anyone can pay on behalf of a borrower. The payer's number is private. A pending checkout reserves this rental for up to five minutes. After an interrupted checkout check the ledger and gateway before starting another payment. Reconcile delayed captures or excess payments in the gateway before correcting the balance.
+5. Pay rent from the linked account and submit the UTR for bank verification.
 
 ## Monthly reports
 
@@ -65,15 +65,8 @@ Choose the period and fund on **Reports** or an admin ledger. Select a month and
 
 While the server is running it checks on startup and hourly for the last closed IST month and earlier months with entries. It stores combined admin statements in MongoDB's monthlyPDFs collection and regenerates them after corrections. Downloading a closed month's full combined admin statement also refreshes it on demand. Current, filtered and viewer statements use the current publication permissions. Income-only and expense-only PDFs are on the corresponding admin ledgers.
 
-## Razorpay payments
-
-Payments start disabled. Test only with an isolated database and test credentials. Keep all credentials on the server.
-
-1. For sandbox testing set `DB_NAME=sjm_sandbox_test`. Configure RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and a separate RAZORPAY_WEBHOOK_SECRET. Test key IDs require a database name ending in _test. Set up the admin in that database. Use separate credentials and a separate non-test database for real collections.
-2. Configure automatic capture and a webhook at your HTTPS origin followed by `/api/payments/webhook`. Subscribe to `payment.captured`, `order.paid` and `refund.processed`. The webhook secret must match the server setting.
-3. Restart the service. In **Settings** enable acceptance of donations and rent and save. Link each rental to a verified viewer account in the rental register. That member can pay even when the public rental list is hidden.
-4. Signed-in users can choose their fund and enter a custom INR amount, name and Indian mobile number. The reason defaults to Chanda. The app accepts ₹1 to ₹1,00,00,000 per entry, subject to the merchant and payment method limits. A rental payment cannot exceed the current amount due.
-5. The server creates the order in paise, verifies checkout signature, order and captured amount and accepts signed webhook events. A repeated confirmation posts the same order once. A processed refund is recorded as an expense in the original fund. Keep payment IDs for reconciliation. If an interrupted payment was debited, check Razorpay and the ledger before trying again. The app does not initiate refunds or reconcile provider fees automatically.
+## Direct UPI
+See ../DEPLOY-HINGLISH.md for bank verification and admin approval.
 
 ## WhatsApp receipts
 

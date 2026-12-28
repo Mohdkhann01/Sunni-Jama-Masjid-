@@ -54,6 +54,7 @@ test(
       messages = 0,
       remotePayment = payment
     const transport = async (url, opts) => {
+      if (url === 'https://api.razorpay.com/v1/orders?count=1') return Response.json({ items: [] })
       if (url === 'https://api.razorpay.com/v1/orders') {
         const input = JSON.parse(opts.body)
         assert.equal(input.currency, 'INR')
@@ -137,6 +138,29 @@ test(
       await get(other, 'staff').expect('X-SJM-Session', 'expired').expect(401)
       await get(admin, 'staff').expect(200)
     })
+    await t.test('Public directory is controlled by the admin and exposes only known fields', async () => {
+      const start = (await get(anon, 'public')).body.org.directory
+      assert.equal(start.district, 'Azamgarh')
+      assert.equal(start.pin, '276138')
+      assert.equal(start.phone, '')
+      for (const invalid of [
+        { pin: '123' },
+        { coordinates: '91,77' },
+        { instagram: 'https://example.org' },
+        { email: 'broken' },
+        { whatsapp: '900' },
+      ])
+        await post(admin, 'settings', { ...defaults, directory: invalid }).expect(400)
+      await post(admin, 'settings', {
+        ...defaults,
+        directory: { phone: '+91 9000000000', secret: 'hidden', instagram: '@committee' },
+      }).expect(200)
+      const published = (await get(anon, 'public')).body.org.directory
+      assert.equal(published.phone, '9000000000')
+      assert.equal(published.instagram, 'committee')
+      assert.equal(published.secret, undefined)
+      await post(admin, 'settings', defaults).expect(200)
+    })
     await t.test('Viewer permissions and revocation', async () => {
       await post(admin, 'users', viewer).expect(200)
       await post(op, 'login', viewer).expect(200)
@@ -144,20 +168,13 @@ test(
         await get(op, route).expect(403)
       await get(op, 'activity').expect(200)
       await post(op, 'entries', example).expect(403)
+      await post(op, 'gateway-check', {}).expect(403)
       await post(op, 'rentals', { action: 'add' }).expect(403)
       await post(op, 'users', login).expect(403)
       await post(op, 'settings', defaults).expect(403)
       await post(op, 'entries/test/void', { reason: 'Test' }).expect(403)
       await post(admin, 'users', { name: viewer.name, active: false }).expect(200)
       await get(op, 'staff').expect(401)
-    })
-    await t.test('Public contact details are editable and validated', async () => {
-      await post(admin, 'community', { action: 'content', contactAddress: 'Test address', contactPhone: '+91 9876543210', contactEmail: 'committee@example.com' }).expect(200)
-      const publicData = (await get(anon, 'public').expect(200)).body
-      assert.equal(publicData.content.contactAddress, 'Test address')
-      assert.equal(publicData.content.contactEmail, 'committee@example.com')
-      await post(admin, 'community', { action: 'content', contactEmail: 'invalid' }).expect(400)
-      await post(admin, 'community', { action: 'content', contactAddress: '', contactPhone: '', contactEmail: '' }).expect(200)
     })
     await t.test('All four ledgers and idempotency under repeated requests', async () => {
       const results = await Promise.all([post(admin, 'entries', example), post(admin, 'entries', example)])
@@ -238,8 +255,15 @@ test(
         .send(data)
     let captured
     await t.test('Razorpay opt-in, callback verification, capture and duplicate webhooks', async () => {
+      await post(admin, 'gateway-check', {}).expect(200)
+      assert.equal((await get(admin, 'gateway-status')).body.test, true)
       await post(admin, 'payments/order', order).expect(403)
-      await post(admin, 'settings', { ...defaults, takeDonations: true }).expect(200)
+      await post(admin, 'settings', {
+        ...defaults,
+        masjidUpi: 'masjid@test',
+        madrasaUpi: 'madrasa@test',
+        takeDonations: true,
+      }).expect(200)
       const o = (await post(admin, 'payments/order', order).expect(200)).body
       const callback = {
         token: o.token,
@@ -264,6 +288,7 @@ test(
       assert.equal((await get(admin, 'payments/history').expect(200)).body[0].state, 'Paid')
       await get(anon, 'payments/history').expect(401)
       await webhook(event).expect(204)
+      assert.equal((await get(admin, 'gateway-status')).body.event, 'payment.captured')
       const auto = await db.collection('entries').findOne({ orderId: o.orderId })
       assert.ok(auto.id && auto.mode === 'Razorpay')
       await get(anon, 'copy/' + auto.id + '/pdf').expect(200)
@@ -503,11 +528,17 @@ test(
       }
     )
     await t.test(
-      'All 18 entry pages available with compiled assets',
+      'All 24 entry pages available with compiled assets',
       { skip: !existsSync(new URL('../../frontend/dist/index.html', import.meta.url)) },
       async () => {
         for (const slug of [
           'index',
+          'about',
+          'contact',
+          'terms',
+          'privacy',
+          'refunds',
+          'tools',
           'pay',
           'guide',
           'verify',
@@ -563,13 +594,26 @@ test(
     })
     await t.test('Online household payment, replay, role checks and editable notice', async () => {
       const home = (await get(anon, 'public')).body
-      assert.deepEqual(Object.keys(home).sort(), ['content', 'homeTotals', 'org', 'user'])
+      assert.deepEqual(Object.keys(home).sort(), [
+        'content',
+        'donations',
+        'formOptions',
+        'homeTotals',
+        'mailEnabled',
+        'org',
+        'user',
+      ])
       assert.deepEqual(home.homeTotals, (await pub()).report.all)
       const update = { action: 'content', notice: 'Meeting', Fajr: '05:30' }
       await post(op, 'community', update).expect(403)
       await post(admin, 'community', update).expect(200)
       assert.equal((await pub()).content.notice, 'Meeting')
-      await post(admin, 'settings', { ...defaults, takeDonations: true }).expect(200)
+      await post(admin, 'settings', {
+        ...defaults,
+        masjidUpi: 'masjid@test',
+        madrasaUpi: 'madrasa@test',
+        takeDonations: true,
+      }).expect(200)
       await post(admin, 'community', {
         action: 'bill',
         month: '2025-03',
@@ -889,6 +933,71 @@ test(
       await post(op, 'security', { action: 'enable', current, code }).expect(200)
       await post(op, 'login', { ...viewer, code }).expect(200)
       await post(op, 'login', { ...viewer, code }).expect(401)
+    })
+    await t.test('Member UPI partial bill and rent, pending lock and rejection', async () => {
+      const c = async () => (await get(op, 'community').expect(200)).body
+      const bill = (await c()).bills.find((d) => d.outstanding > 0)
+      const rent = (await c()).rentals.find((d) => d.outstanding > 0)
+      assert.ok(bill && rent)
+      for (const target of [bill, rent]) {
+        const isBill = target === bill
+        const claim = {
+          ...order,
+          purpose: 'Other',
+          amount: '1',
+          fund: target.fund,
+          receiver: target.fund + '@test',
+          utr: isBill ? '101010101011' : '101010101012',
+          ...(isBill ? { dueId: target._id } : { rentalId: target.id }),
+        }
+        await post(op, 'upi/quote', claim).expect(200)
+        await post(op, 'upi/submit', claim).expect(200)
+        await post(op, 'upi/quote', claim).expect(409)
+        const pending = async () =>
+          (await db.collection('confirmations').findOne({ reference: claim.utr, state: 'pending' }))._id
+        await post(admin, 'confirmations/' + (await pending()), {
+          decision: 'reject',
+          reason: 'Check reference',
+        }).expect(200)
+        await post(op, 'upi/submit', claim).expect(200)
+        await post(admin, 'confirmations/' + (await pending()), { decision: 'confirm' }).expect(200)
+        const after = await c()
+        const current = isBill
+          ? after.bills.find((d) => d._id === target._id)
+          : after.rentals.find((d) => d.id === target.id)
+        assert.equal(current.outstanding, target.outstanding - 100)
+      }
+    })
+    await t.test('Direct UPI guest donation, privacy, duplicate UTR and approval', async () => {
+      await post(admin, 'settings', {
+        ...defaults,
+        masjidUpi: 'mosque@test',
+        madrasaUpi: 'school@test',
+        takeDonations: true,
+      }).expect(200)
+      const q = (await post(anon, 'upi/quote', order).expect(200)).body
+      assert.equal(new URL(q.link).searchParams.get('am'), '201.25')
+      assert.equal(q.receiver, 'school@test')
+      assert.match(q.qr, /^data:image\/png/)
+      const b = { ...order, receiver: q.receiver, utr: '123456789123' }
+      await post(anon, 'upi/submit', { ...b, proof: 'data:image/jpeg;base64,/9j/AAAA' }).expect(400)
+      await post(anon, 'upi/submit', { ...b, utr: '1234' }).expect(400)
+      await post(anon, 'upi/submit', { ...b, dueId: 'unsafe' }).expect(401)
+      await post(anon, 'upi/submit', { ...b, receiver: 'wrong@test' }).expect(409)
+      const { token } = (await post(anon, 'upi/submit', b).expect(200)).body
+      await post(anon, 'upi/submit', b).expect(409)
+      const status = async () => (await post(anon, 'upi/status', { token }).expect(200)).body
+      assert.equal((await status()).state, 'pending')
+      assert.equal(await db.collection('entries').countDocuments({ transferRef: b.utr }), 0)
+      const row = await db.collection('confirmations').findOne({ tracking: token })
+      await post(admin, 'confirmations/' + row._id, { decision: 'confirm' }).expect(200)
+      const result = await status()
+      assert.equal(result.state, 'confirmed')
+      assert.ok(result.receipt)
+      assert.equal(result.phone, undefined)
+      await get(anon, 'copy/' + result.receipt + '/pdf').expect(200)
+      assert.equal(await db.collection('entries').countDocuments({ transferRef: b.utr }), 1)
+      await post(admin, 'confirmations/' + row._id, { decision: 'confirm' }).expect(409)
     })
     await t.test('Sign out, rotate password and invalidate old sessions', async () => {
       await post(admin, 'logout', {}).expect(200)

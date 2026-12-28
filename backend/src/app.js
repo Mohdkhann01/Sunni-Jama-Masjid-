@@ -1,3 +1,4 @@
+import { mailService, mailRoutes } from './services/mail.js'
 import { outreach } from './services/outreach.js'
 import { books } from './services/books.js'
 import { registers } from './services/registers.js'
@@ -6,7 +7,7 @@ import { confirmations } from './routes/confirmations.js'
 import { community } from './routes/community.js'
 import express from 'express'
 import { fileURLToPath } from 'node:url'
-import { configureHTTP, attachSession } from './middleware/security.js'
+import { configureHTTP, attachSession, requireAdmin } from './middleware/security.js'
 import { authRoutes } from './routes/auth.js'
 import { accountRoutes } from './routes/accounts.js'
 import { ledgerRoutes, receiptPDF } from './routes/ledger.js'
@@ -27,11 +28,15 @@ export function createApp(db, cfg, fetcher = fetch) {
   app.post('/api/payments/webhook', express.raw({ type: 'application/json', limit: '256kb' }), pay.webhook)
 
   attachSession(app, db, cfg, http)
+  const mail = mailService(cfg, fetcher)
+  app.locals.mail = mail
   access(app, db)
-  authRoutes(app, db, http, cfg)
+  mailRoutes(app, db, mail)
+  authRoutes(app, db, http)
   app.use('/api', (req, res, next) => {
     if (
       req.user ||
+      ['/upi/quote', '/upi/submit', '/upi/status'].includes(req.path) ||
       ['/showcase', '/verify', '/public', '/payments/verify', '/payments/receipt'].includes(req.path) ||
       req.path.startsWith('/copy/')
     )
@@ -42,6 +47,8 @@ export function createApp(db, cfg, fetcher = fetch) {
   app.locals.reconcile = pay.reconcile
   app.get('/api/payments/history', pay.history)
   app.post('/api/payments/history', pay.history)
+  app.get('/api/gateway-status', requireAdmin, pay.status)
+  app.post('/api/gateway-check', requireAdmin, pay.probe)
   privateAccess(app, db)
   outreach(app, db)
   books(app, db)

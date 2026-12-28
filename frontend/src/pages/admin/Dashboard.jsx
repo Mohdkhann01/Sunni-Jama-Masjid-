@@ -58,14 +58,14 @@ export function Dashboard({ data, range, setRange, refresh }) {
           ],
           ['receipts', t('Find receipts', 'रसीद खोजें'), t('Download or share', 'डाउनलोड या साझा करें')],
           [
-            'settings#razorpay',
+            'settings#upi',
             t('Online payments', 'ऑनलाइन भुगतान'),
-            data.donations ? (data.test ? 'Test mode' : 'Enabled') : 'Set up Razorpay',
+            data.donations ? (data.test ? 'Test mode' : 'Enabled') : 'Set up UPI',
           ],
         ]
           .filter(
             ([dest]) =>
-              !data.user.delegated || !['receipts?new', 'pay#bills', 'settings#razorpay'].includes(dest)
+              !data.user.delegated || !['receipts?new', 'pay#bills', 'settings#upi'].includes(dest)
           )
           .map(([dest, title, hint], i) => {
             const Icon =

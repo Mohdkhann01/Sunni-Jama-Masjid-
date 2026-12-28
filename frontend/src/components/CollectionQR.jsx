@@ -2,15 +2,15 @@ import { useState } from 'react'
 import { useData } from '@/hooks/useData.js'
 import { Notice } from './Controls.jsx'
 
-export function CollectionQR() {
-  const { data, error } = useData('methods')
+export function CollectionQR({ fund }) {
+  const { data, error } = useData('methods?fund=' + fund)
   if (!data?.qr)
     return (
       <Notice error={!!error}>
         {error ||
           (!data
             ? 'Loading QR…'
-            : 'Use the committee QR or set its UPI ID in Workspace → Payment settings. Only record a verified credit.')}
+            : 'Use the committee QR or set its UPI ID in Admin settings → Direct UPI accounts. Only record a verified credit.')}
       </Notice>
     )
   return (
@@ -25,7 +25,7 @@ export function CollectionQR() {
     </div>
   )
 }
-export function HouseMethod({ modes }) {
+export function HouseMethod({ fund, modes }) {
   const [method, set] = useState(modes[0] || '')
   return (
     <>
@@ -37,7 +37,7 @@ export function HouseMethod({ modes }) {
           ))}
         </select>
       </label>
-      {method === 'QR code' && <CollectionQR />}
+      {method === 'QR code' && <CollectionQR fund={fund} />}
       <label>
         Reference / UTR {['Cash', 'Other'].includes(method) ? '(optional)' : '(required)'}
         <input key={method} name="ref" required={!['Cash', 'Other'].includes(method)} maxLength={65} />

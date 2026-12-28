@@ -28,14 +28,14 @@ export function configureHTTP(app, cfg) {
       contentSecurityPolicy: {
         directives: {
           defaultSrc: ["'self'"],
-          scriptSrc: ["'self'", 'https://checkout.razorpay.com'],
+          scriptSrc: ["'self'"],
           objectSrc: ["'none'"],
           formAction: ["'self'"],
           baseUri: ["'none'"],
           frameAncestors: ["'none'"],
-          frameSrc: ['https://*.razorpay.com'],
-          connectSrc: ["'self'", 'https://*.razorpay.com', 'https://*.razorpay.in'],
-          imgSrc: ["'self'", 'data:', 'blob:', 'https://*.razorpay.com'],
+          frameSrc: ["'none'"],
+          connectSrc: ["'self'"],
+          imgSrc: ["'self'", 'data:', 'blob:'],
           styleSrc: ["'self'", "'unsafe-inline'"],
           upgradeInsecureRequests: secure ? [] : null,
         },

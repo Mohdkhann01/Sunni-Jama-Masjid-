@@ -21,9 +21,6 @@ const initial = {
   homeTitle: '',
   homeSubtitle: '',
   homeDescription: '',
-  contactAddress: '',
-  contactPhone: '',
-  contactEmail: '',
   Fajr: '',
   Dhuhr: '',
   Asr: '',
@@ -175,10 +172,7 @@ export function community(app, db, cfg) {
   app.post('/api/community', requireAdmin, async (req, res) => {
     const b = req.body
     if (b.action === 'content') {
-      const previous = (await content.findOne({ _id: 'guide' }))?.text || {}
-      const text = Object.fromEntries(Object.keys(initial).map((k) => [k, clean(Object.hasOwn(b, k) ? b[k] : previous[k] ?? initial[k], 500)]))
-      check(!text.contactPhone || /^\+?[0-9 ()-]{7,25}$/.test(text.contactPhone), 'Enter a valid public contact phone.')
-      check(!text.contactEmail || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text.contactEmail), 'Enter a valid public email.')
+      const text = Object.fromEntries(Object.keys(initial).map((k) => [k, clean(b[k], 500)]))
       await content.updateOne({ _id: 'guide' }, { $set: { text } }, { upsert: true })
     } else if (b.action === 'house') {
       const owner = clean(b.owner, 40, true).toLowerCase(),

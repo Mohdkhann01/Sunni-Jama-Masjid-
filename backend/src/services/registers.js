@@ -224,7 +224,7 @@ export function registers(app, db) {
   app.get('/api/showcase', async (req, res) => res.json(await showcase(db)))
   app.get('/api/tools', async (req, res) => {
     const u = req.user
-    const allowed = Object.keys(schema).filter((k) => can(u, schema[k].right))
+    const allowed = Object.keys(schema).filter((k) => k !== 'gateway' && can(u, schema[k].right))
     const rows = await reg
       .find({ kind: { $in: allowed } })
       .sort({ updated: -1 })
@@ -270,6 +270,16 @@ export function registers(app, db) {
   })
   app.get('/api/methods', async (req, res) => {
     check(req.user.role === 'admin', 'Administrator only.', 403)
+    if (req.query.fund) {
+      const s = await settings(db),
+        f = req.query.fund
+      check(['masjid', 'madrasa'].includes(f))
+      const upiId = s[f + 'Upi']
+      const link =
+        'upi://pay?' +
+        new URLSearchParams({ pa: upiId, pn: s[f], cu: 'INR' }).toString().replaceAll('+', '%20')
+      return res.json({ upiId, qr: upiId ? await QRCode.toDataURL(link) : '' })
+    }
     res.json(await controls(db))
   })
   app.post('/api/record', async (req, res) => {
@@ -342,8 +352,9 @@ export function registers(app, db) {
           ...(original ? { manualRefund: original.id, campaign: original.campaign } : {}),
           registerId: id,
         }
-      ).catch(async e=>{
-        if(e.duplicateTransfer)await reg.updateOne({_id:id,version:b.version},{$unset:{posting:''}})
+      ).catch(async (e) => {
+        if (e.duplicateTransfer)
+          await reg.updateOne({ _id: id, version: b.version }, { $unset: { posting: '' } })
         throw e
       })
       fields.receipt = doc.id

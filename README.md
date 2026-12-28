@@ -1,27 +1,26 @@
+See [DEPLOY-HINGLISH.md](DEPLOY-HINGLISH.md) for the current Vercel, Gmail and direct UPI setup.
+
 # Sunni Jama Masjid · Ruaza Saifan Patti
 See [V3 setup and permissions](V3.md) for the three new modules.
 
 
 See [v2 upgrade, deployment and daily use](UPGRADE.md) before updating an existing installation.
 
-Home is public. Publish only public information in the notice, prayer times and home text. Settings control the combined totals. Detailed accounts, payments and reports require sign-in.
+Home and donations are public. Linked house dues, rental payments and report downloads require login. Admin controls published totals.
 Masjid aur Madrasa ka MERN accounting project do folders mein hai. Dono ke liye alag package.json, package-lock.json, tests aur setup guide hain.
 
 | Folder | Ismein kya milega |
 | --- | --- |
 | [frontend](frontend/README.md) | React, Vite, 19 pages, Hindi aur English UI, forms, admin dashboard, rental screens aur CSS |
-| [backend](backend/README.md) | Node.js, Express, MongoDB, login, permissions, ledger, rental calculations, PDF, WhatsApp aur Razorpay |
+| [backend](backend/README.md) | Node.js, Express, MongoDB, login, permissions, ledger, rental calculations, PDF, WhatsApp aur direct UPI |
 
 **Pichhle version se upgrade kar rahe hain?** Pehle purane project ka .env nayi directory mein backend/.env ke naam se rakhein. Purana MONGODB_URI aur DB_NAME use karein. Login, records aur receipt IDs usi database mein rahenge. Purane server ko band karke naya server start karein. Frontend aur backend ka yahi version saath use karein.
 
 ## Payment confirmation
 
 - Donate is for voluntary gifts. Pay is for the selected house bill or rental only.
-- Razorpay (including UPI inside Razorpay) posts income and creates the receipt automatically after the server verifies capture. No committee approval is needed.
-- Only the administrator can enter manual receipts. Use Manual entry for donations, Pay for a household bill or Collect rent for a hire. Choose Cash, QR code, UPI, Bank transfer, Cheque or Other. Confirm receipt of funds before saving. QR and UPI require a transaction reference. Do not duplicate a Razorpay payment manually.
-- Configure the administrator's QR under Workspace → Payment settings → UPI ID and Payee. Verify the QR with the committee. The payer enters the amount. A scan does not generate a receipt.
-- Members use Razorpay only. If disabled, online checkout is unavailable. Earlier requests remain available for administrator review. Members find automatic receipts under Pay → My receipts.
-- On Render set RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET. Set the webhook to https://sunni-jama-masjid-1.onrender.com/api/payments/webhook for payment.captured, order.paid and refund.processed. Enable payment capture and the online payment switch in Settings. Test with a separate database ending in _test.
+- Configure UPI IDs in Admin Settings. See DEPLOY-HINGLISH.md.
+- Check bank credits before approving UTR claims. Only admin can record manual payments.
 
 ## Daily work
 
@@ -36,7 +35,7 @@ Masjid aur Madrasa ka MERN accounting project do folders mein hai. Dono ke liye 
 1. Login → New user? Create account se naam, 10 digit mobile aur password (12+ characters) dein. OTP nahi hai. Purane username bhi chalte hain. Admin Pay dues & rent → Link a household mein Unlinked se member select karein. Pehchaan khud verify karke house number aur family likhein aur Save household karein. Ghar link hone se pehle bhi registered viewers published reports download kar sakte hain. Member ko sirf apne ghar ke dues dikhte hain.
 2. Fund, month aur amount select karke active gharon ka chanda generate karein. Har mahine admin ye action karega. Automatic debit nahi hai. Chanda aur Zakat alag rakhein.
 3. Ghar ya rent ka cash/UPI usi due par record karein. Alag se manual income bhi dalne par double counting hogi. Baaki donations ke liye Manual entry mein naam, phone aur amount bharein. Receipt par WhatsApp khol kar khud Send karein.
-4. Online payments ke liye backend guide se Razorpay keys, webhook aur payment settings configure karein. Payment pending ho to dobara collect karne se pehle Razorpay status check karein.
+4. Enable direct UPI in Settings after verifying each fund account.
 5. Guide mein namaz timings aur learning content update karein. Full receipt ID wale log bina login masked PDF le sakte hain. Naam, amount aur date visible hain.
 6. MongoDB connection test ke liye dependencies install hone ke baad root folder se `npm.cmd --prefix backend run db:check` chalayein.
 
@@ -109,7 +108,7 @@ Admin → Receipts & vouchers → New entry → enter name, mobile, amount, purp
 
 Deploy backend and frontend together. Keep private environment variables on Render. Keep the existing MongoDB database and back it up before deployment. Start with npm ci in each directory, npm start in backend and npm run build in frontend. Preserve the Vercel /api rewrite. Re-enter your own password when changing settings, accounts, archiving records or cancelling receipts.
 
-Pay → My receipts shows your 30 most recent online orders. Recheck contacts Razorpay for up to three recent unsettled orders from the last 24 hours. If charged, do not submit another payment. Check the order ID in Razorpay. On running servers the background worker processes up to 100 eligible orders per run from the last 30 days, targeting daily checks. Sleeping instances can delay processing. Configure Razorpay webhooks as described above. A manual QR or UPI collection needs a unique bank reference. Never also enter a Razorpay collection manually.
+Pay → UPI status & receipts shows the status of submitted transfers.
 
 Dashboard totals use IST, posted entries and opening balances. A failed-login count is an in-app alert. Check indicated order IDs against the merchant dashboard. Give each active household a distinct label including the house number. Existing records are not bulk rewritten.
 
@@ -123,10 +122,10 @@ Deploy the backend and frontend together. Keep frontend/vercel.json in the Verce
 
 Admin and permission-bearing accounts expire after 30 minutes of inactivity, subject to the existing eight-hour maximum. The open app sends an activity signal after interaction while visible. Background reads alone do not extend privileged access. Save drafts before leaving the browser. Sign-out is shared across open tabs on the same origin. Authenticator setup QR codes expire after ten minutes. Existing enabled authenticators continue to work.
 
-After deployment check login, logout, camera-based receipt verification and Razorpay checkout with test keys on a separate test deployment. Local browser checks cannot validate the production Vercel proxy or a real payment. Rotate any password previously visible in a screenshot.
+Check login, UPI receiver names and receipt verification on your deployed site.
 
 ## V3 homepage
 
-The V3 start page uses the local Ruaza photo and existing public totals. Select a fund and amount, then continue to the existing authenticated Razorpay checkout. The amount stays editable. The household and rental shortcuts open the linked user's records. Receipt lookups go to the public verification page. No homepage button posts a financial entry.
+The homepage offers guest donations. Bills and rent require a linked login.
 
-For this update only frontend files changed in the app. Keep the existing production environment settings, verify the API rewrite in frontend/vercel.json, and build with npm ci and npm run build from frontend. Use the existing backend. No database migration is needed.
+Deploy both frontend and backend together using DEPLOY-HINGLISH.md.

@@ -15,7 +15,7 @@ export function Home({ data, range, setRange }) {
       <FrontDoor data={data} />
       {data.test && (
         <div className="previewbar">
-          {t('Razorpay test mode · No real payments', 'टेस्ट मोड · असली भुगतान नहीं')}
+          {t('UPI test mode · No real payments', 'टेस्ट मोड · असली भुगतान नहीं')}
         </div>
       )}
       <Slides rows={data.showcase || []} />

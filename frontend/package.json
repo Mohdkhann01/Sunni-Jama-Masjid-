@@ -1,6 +1,6 @@
 {
   "name": "sjm-frontend",
-  "version": "4.0.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "description": "Masjid & Madrasa accounts for Ruaza Saifan Patti | frontend",
@@ -20,6 +20,7 @@
     "@fontsource/noto-sans-devanagari": "^6.0.0",
     "jsqr": "^1.4.0",
     "lucide-react": "^1.96.0",
+    "nodemailer": "^11.4.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

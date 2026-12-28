@@ -72,7 +72,7 @@ export function PaymentHistory({ data }) {
       <Notice>
         {admin
           ? 'Verify the money received against your cash or bank records. Confirm here only once. Do not create a second manual entry.'
-          : 'This list shows earlier manual requests. New online payments use Razorpay. Open Receipts for automatic receipts.'}
+          : 'Check your UPI requests here. Receipts appear after admin verification.'}
       </Notice>
       {!admin && (
         <div className="flowlinks">
@@ -106,13 +106,14 @@ export function PaymentHistory({ data }) {
           {admin && (
             <>
               <p>
-                {r.party} · {r.phone} · Login {r.payer}
+                {r.party} · {r.phone} · {r.payer || 'Guest'}
               </p>
               {r.proof && (
                 <a className="link" target="_blank" rel="noreferrer" href={'/api/proof/' + r.id}>
                   View payment proof ↗
                 </a>
               )}
+              {r.receiver && <p>Paid to · {r.receiver}</p>}
               {r.ref && <strong>Reference · {r.ref}</strong>}
               {data.user.role === 'admin' && (
                 <div className="controls">

@@ -1,3 +1,7 @@
+import QRCode from 'qrcode'
+import { campaign } from '../services/registers.js'
+import { parseEntry } from '../domain/accounts.js'
+import { limit } from '../middleware/rateLimit.js'
 import { randomUUID } from 'node:crypto'
 import { check, clean, localTime, identity } from '../domain/accounts.js'
 import { bill } from '../domain/rentals.js'
@@ -94,7 +98,14 @@ export function confirmations(app, db) {
         amount: r.input.paise,
         mode: r.input.mode,
         ...(admin
-          ? { proof: !!r.proof, party: r.input.party, phone: r.input.phone, ref: r.input.ref, payer: r.payer }
+          ? {
+              receiver: r.receiver,
+              proof: !!r.proof,
+              party: r.input.party,
+              phone: r.input.phone,
+              ref: r.input.ref,
+              payer: r.payer,
+            }
           : {}),
       }))
     )
@@ -106,13 +117,108 @@ export function confirmations(app, db) {
       .type(r.proof.startsWith('data:image/png') ? 'png' : 'jpg')
       .send(Buffer.from(r.proof.split(',')[1], 'base64'))
   })
+  app.post('/api/upi/status', async (req, res) => {
+    await limit(db, 'upi-status', req.ip, 100)
+    const row = await requests.findOne({ tracking: clean(req.body.token, 64, true) })
+    check(row, 'Tracking link unavailable.', 404)
+    res.json({
+      state: row.state,
+      receipt: row.receipt,
+      amount: row.input.paise,
+      fund: row.input.fund,
+      reason: row.reason,
+    })
+  })
+  app.post(['/api/upi/quote', '/api/upi/submit'], async (req, res) => {
+    const submit = req.path.endsWith('/submit')
+    await limit(db, submit ? 'upi-submit' : 'upi-quote', req.ip, submit ? 20 : 60)
+    const b = req.body,
+      s = await settings(db)
+    const input = parseEntry(b, true)
+    const receiver = s[input.fund + 'Upi']
+    check(s.takeDonations && receiver, 'Direct UPI is unavailable for this fund. Contact the committee.', 403)
+    check(input.purpose !== 'Shop Rent', 'Open Pay rent to pay your rent.')
+    const dueId = clean(b.dueId, 100),
+      rentalId = clean(b.rentalId, 100)
+    check(!(dueId && rentalId))
+    if (dueId || rentalId) check(req.user, 'Log in to select a bill.', 401)
+    if (b.campaign) {
+      check(!dueId && !rentalId)
+      Object.assign(input, await campaign(db, b.campaign, input.fund))
+      check(
+        (await db.collection('registers').findOne({ _id: input.campaign }))?.end >= localTime().slice(0, 10),
+        'Campaign closed.'
+      )
+    }
+    input.mode = 'UPI'
+    const row = {
+      _id: randomUUID(),
+      payer: req.user?._id || null,
+      input,
+      receiver,
+      created: new Date(),
+      state: 'pending',
+      kind: dueId ? 'due' : rentalId ? 'rent' : 'donation',
+      tracking: randomUUID(),
+    }
+    if (dueId || rentalId) {
+      if (dueId) row.dueId = dueId
+      else row.rentalId = rentalId
+      row.slot = (dueId ? 'due:' : 'rent:') + (dueId || rentalId)
+      check(
+        !(await requests.findOne({ slot: row.slot })),
+        'Already awaiting verification. Do not pay again.',
+        409
+      )
+    }
+    await target(row)
+    if (!submit) {
+      const payee = s[input.fund]
+      const link =
+        'upi://pay?' +
+        new URLSearchParams({
+          pa: receiver,
+          pn: payee,
+          am: (input.paise / 100).toFixed(2),
+          cu: 'INR',
+          tn: input.fund + ' ' + row.kind,
+        })
+          .toString()
+          .replaceAll('+', '%20')
+      return res.json({
+        receiver,
+        payee,
+        link,
+        qr: await QRCode.toDataURL(link, { width: 300 }),
+        amount: input.paise,
+      })
+    }
+    check(b.receiver === receiver, 'UPI ID changed. Contact the committee before paying again.', 409)
+    input.ref = clean(b.utr, 12, true)
+    check(/^\d{12}$/.test(input.ref), 'Enter the 12-digit UPI reference number.')
+    row.reference = input.ref
+    check(
+      !(await entries.findOne({ transferRef: input.ref, status: 'posted' })),
+      'Reference already recorded. Do not pay again.',
+      409
+    )
+    check(
+      !Object.hasOwn(b, 'proof') && !Object.hasOwn(b, 'screenshot'),
+      'Submit only the UPI reference. File uploads are disabled.'
+    )
+    try {
+      await requests.insertOne(row)
+    } catch (e) {
+      check(e.code !== 11000, 'UTR or bill already submitted. Check status before paying again.', 409)
+      throw e
+    }
+    res.json({ token: row.tracking, state: 'pending' })
+  })
   // Historical claims remain reviewable. New manual receipts use the admin ledger.
   app.post('/api/confirmations', (req, res) =>
-    res
-      .status(403)
-      .json({
-        error: 'Manual submissions are closed. Use Razorpay or ask the administrator to record a payment.',
-      })
+    res.status(403).json({
+      error: 'Manual submissions are closed. Use direct UPI or ask the administrator to record a payment.',
+    })
   )
   app.post('/api/confirmations/:id', requireAdmin, async (req, res) => {
     const _id = req.params.id,

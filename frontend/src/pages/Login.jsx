@@ -8,11 +8,11 @@ import { Notice, Secret } from '@/components/Controls.jsx'
 
 export function Login({ data }) {
   const [signup, setSignup] = useState(false)
-  const [showCode, setShowCode] = useState(false)
   const [busy, setBusy] = useState(false),
     [error, showError] = useState('')
   async function login(ev) {
     ev.preventDefault()
+    if (busy) return
     setBusy(true)
     showError('')
     try {
@@ -21,6 +21,12 @@ export function Login({ data }) {
         throw Error(t('Passwords do not match.', 'पासवर्ड मेल नहीं खाते।'))
       delete fields.confirm
       const current = await api(signup ? 'register' : 'login', fields)
+      try {
+        sessionStorage.setItem(
+          'welcome',
+          JSON.stringify({ lastLogin: current.lastLogin, failed: current.failed, at: Date.now() })
+        )
+      } catch {}
       const dest = new URLSearchParams(location.search).get('next') || page
       if (['donate', 'pay', 'guide', 'tools', 'masjid', 'madrasa', 'reports'].includes(page)) {
         location.reload()
@@ -37,12 +43,11 @@ export function Login({ data }) {
       )
     } catch (err) {
       showError(err.message)
-      if (!signup && err.code === 'OTP_REQUIRED') setShowCode(true)
       setBusy(false)
     }
   }
   return (
-    <main className="wrap login login-v4">
+    <main className="wrap login">
       <figure className="login-art">
         <img src="/assets/ruaza.webp" alt={data.org.masjid} />
         <figcaption>
@@ -51,14 +56,12 @@ export function Login({ data }) {
         </figcaption>
       </figure>
       <div className="login-form">
-        <span className="login-eyebrow">{t('COMMUNITY PORTAL', 'सामुदायिक पोर्टल')}</span>
-        <span className="icon-tile">
-          <LockKeyhole />
+        <span className="auth-tag">
+          <LockKeyhole size={16} />
+          {t('Member & admin access', 'सदस्य और व्यवस्थापक')}
         </span>
         <h1>{signup ? t('Create account', 'खाता बनाएँ') : t('Account login', 'खाता लॉग इन')}</h1>
-        <p>
-          {data.org.masjid} · {data.org.village}
-        </p>
+
         {!data.user && (
           <p>
             {signup
@@ -67,7 +70,7 @@ export function Login({ data }) {
                   'ओटीपी की ज़रूरत नहीं है। जानकारी जाँचकर समिति आपका घर जोड़ेगी।'
                 )
               : t(
-                  'Sign in with your mobile number, username or verified email.',
+                  'Sign in with your mobile number or existing username.',
                   'मोबाइल नंबर या पुराने यूज़रनेम से लॉग इन करें।'
                 )}
           </p>
@@ -103,29 +106,35 @@ export function Login({ data }) {
             ) : (
               <>
                 <label>
-                  {t('Mobile number, username or verified email', 'मोबाइल नंबर या यूज़रनेम')}
+                  {t('Mobile number or username', 'मोबाइल नंबर या यूज़रनेम')}
                   <input
                     autoCapitalize="none"
                     spellCheck={false}
                     name="name"
                     autoComplete="username"
                     minLength={3}
-                    maxLength={254}
+                    maxLength={40}
                     required
                   />
                 </label>
                 <Secret label={t('Password', 'पासवर्ड')} name="password" login />
-                {showCode && <label>
-                  {t('Authenticator code (if enabled)', 'ऑथेंटिकेटर कोड (अगर चालू है)')}
-                  <input
-                    pattern="[0-9]{6}"
-                    placeholder="000000"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={6}
-                    name="code"
-                  />
-                </label>}
+                <details
+                  className="auth-code"
+                  open={error.toLowerCase().includes('authenticator') || undefined}
+                >
+                  <summary>{t('Authenticator code (if enabled)', 'ऑथेंटिकेटर कोड (अगर चालू है)')}</summary>
+                  <label>
+                    {t('Six-digit code', 'छह अंकों का कोड')}
+                    <input
+                      pattern="[0-9]{6}"
+                      placeholder="000000"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      name="code"
+                    />
+                  </label>
+                </details>
               </>
             )}
             <Notice error>{error}</Notice>
@@ -143,7 +152,6 @@ export function Login({ data }) {
               disabled={busy}
               onClick={() => {
                 showError('')
-                setShowCode(false)
                 setSignup(!signup)
               }}
             >
@@ -153,10 +161,13 @@ export function Login({ data }) {
             </button>
           </form>
         )}
-        {!signup && !data.user && <Recovery />}
-        <a className="link" href="/">
-          {t('Back to Home', 'होम पर वापस जाएँ')}
-        </a>
+        {!signup && !data.user && <Recovery enabled={data.mailEnabled} />}
+        <div className="auth-links">
+          <a className="link" href="/">
+            {t('Back to Home', 'होम पर वापस जाएँ')}
+          </a>
+          <a href="/contact.html">{t('Contact us', 'संपर्क करें')}</a>
+        </div>
       </div>
     </main>
   )

@@ -1,3 +1,4 @@
+import { openChat } from '@/utils/dua.js'
 import { PrintCard } from '@/components/PrintCard.jsx'
 import { Field as Collections, Welfare, Assistant } from './Outreach.jsx'
 import { useState } from 'react'
@@ -354,14 +355,9 @@ function Inbox({ d }) {
         <div className="panel line" key={i}>
           {a.message}
           {a.phone && (
-            <a
-              className="link"
-              target="_blank"
-              rel="noreferrer"
-              href={'https://wa.me/91' + a.phone + '?text=' + encodeURIComponent(a.message)}
-            >
+            <button type="button" className="link" onClick={() => openChat(a.phone, a.message)}>
               WhatsApp reminder ↗
-            </a>
+            </button>
           )}
         </div>
       ))}

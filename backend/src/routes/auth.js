@@ -1,4 +1,3 @@
-import { emailAuth, emailAddress } from '../services/emailAuth.js'
 import { checkCode } from '../services/access.js'
 import { check, clean, userName } from '../domain/accounts.js'
 import { credentials, digest, random, safeUser, verify } from '../utils/auth.js'
@@ -6,7 +5,7 @@ import { requireAdmin } from '../middleware/security.js'
 import { limit } from '../middleware/rateLimit.js'
 const oneHour = 3600000
 
-export function authRoutes(app, db, { cookie, options }, cfg) {
+export function authRoutes(app, db, { cookie, options }) {
   const users = db.collection('users'),
     sessions = db.collection('sessions')
   let busy = 0
@@ -19,21 +18,33 @@ export function authRoutes(app, db, { cookie, options }, cfg) {
       busy--
     }
   }
-  emailAuth(app, db, cfg, checkPassword)
   async function signIn(req, res, u) {
     const name = u._id
     if (req.sessionId) await sessions.deleteOne({ _id: req.sessionId })
+    const journal = db.collection('journal')
+    const previous = await journal.findOne(
+      { actor: name, path: '/login', status: 200 },
+      { sort: { at: -1 }, projection: { at: 1 } }
+    )
+    const since = new Date(Math.max(Date.now() - 86400000, previous?.at?.getTime() || 0))
+    const failed = await journal.countDocuments({
+      actor: name,
+      path: '/login',
+      status: 401,
+      at: { $gt: since },
+    })
     const token = random()
     await sessions.insertOne({
       _id: digest(token),
       created: new Date(),
-      lastActive: new Date(),
       device: (req.get('user-agent') || '').slice(0, 120),
       name,
       version: u.version,
       expireAt: new Date(Date.now() + 8 * oneHour),
     })
-    res.cookie(cookie, token, { ...options, maxAge: 8 * oneHour }).json(safeUser(u))
+    res
+      .cookie(cookie, token, { ...options, maxAge: 8 * oneHour })
+      .json({ ...safeUser(u), lastLogin: previous?.at || null, failed })
   }
   app.post('/api/register', async (req, res) => {
     check(!req.user, 'Sign out first.', 403)
@@ -61,12 +72,10 @@ export function authRoutes(app, db, { cookie, options }, cfg) {
   })
   app.post('/api/login', async (req, res) => {
     await limit(db, 'login', req.ip, 15)
-    const isEmail = typeof req.body.name === 'string' && req.body.name.includes('@')
-    const name = isEmail ? emailAddress(req.body.name) : userName(req.body.name)
+    const name = userName(req.body.name)
     await limit(db, 'login-user', name, 12)
-    const u = await users.findOne(isEmail ? { verifiedEmail: name } : { _id: name })
+    const u = await users.findOne({ _id: name })
     check((await checkPassword(u, req.body.password)) && u?.active, 'Username or password is incorrect.', 401)
-    if (u.totp && !req.body.code) return res.status(401).json({error: "Enter your authenticator code.", code: "OTP_REQUIRED"})
     await checkCode(db, u, req.body.code)
     await signIn(req, res, u)
   })
@@ -86,10 +95,11 @@ export function authRoutes(app, db, { cookie, options }, cfg) {
       const changes = await credentials(req.body.password)
       const changed = await users.updateOne(
         { _id: req.user._id, version: req.user.version },
-        { $set: changes, $unset: { resetHash: '', expires: '', emailResetHash: '', emailResetExpiry: '', pendingEmail: '', emailProof: '', emailProofExpiry: '' } }
+        { $set: changes, $unset: { resetHash: '', expires: '' } }
       )
       check(changed.modifiedCount, 'Account changed. Sign in again.', 409)
       await sessions.deleteMany({ name: req.user._id })
+      void app.locals.mail.send(req.user.verifiedEmail, 'changed')
       res.clearCookie(cookie, options).json({ ok: true })
     }
   )
@@ -105,7 +115,7 @@ export function authRoutes(app, db, { cookie, options }, cfg) {
     if (typeof req.body.active === 'boolean') {
       const result = await users.updateOne(
         { _id: name, role: 'viewer' },
-        { $set: { active: req.body.active, version: random(16) }, $unset: { resetHash: '', expires: '', emailResetHash: '', emailResetExpiry: '', pendingEmail: '', emailProof: '', emailProofExpiry: '' } }
+        { $set: { active: req.body.active, version: random(16) }, $unset: { resetHash: '', expires: '' } }
       )
       check(result.matchedCount, 'Unknown viewer account.', 404)
       await sessions.deleteMany({ name })

@@ -19,7 +19,7 @@ For local use set APP_URL=http://localhost:5000 and NODE_ENV=development in back
 
 - Render web service root is backend. Build with npm ci and start with npm start. Preserve your MongoDB and payment variables. Set FRONTEND_URL and APP_URL to https://sunni-jama-masjid-navy.vercel.app in Render Environment. FRONTEND_URL takes precedence on Render. Set NODE_ENV=production. Check https://sunni-jama-masjid-1.onrender.com/api/health after deploying.
 - Vercel project root is frontend. Build with npm run build and publish dist. frontend/vercel.json proxies /api to https://sunni-jama-masjid-1.onrender.com. Keep browser API requests relative. Open the production alias, since preview URLs have different origins. Check https://sunni-jama-masjid-navy.vercel.app/api/health and log in using the production alias. Never put keys in Vite variables.
-- Deploy the matching frontend and backend together. Verify a new login, refresh, logout, role restrictions, and masked receipt lookup. Use Razorpay test mode on staging for capture, webhook and refund verification before accepting money. Only the administrator records direct UPI, bank or cash after checking actual funds. A screenshot alone does not confirm payment.
+- Deploy the matching frontend and backend together. Verify a new login, refresh, logout, role restrictions, and masked receipt lookup. Check both UPI recipients before accepting money. Only the administrator records direct UPI, bank or cash after checking actual funds. A screenshot alone does not confirm payment.
 
 ## Daily use
 

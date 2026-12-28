@@ -45,7 +45,7 @@ export async function api(path, body) {
     else toast(t('Saved successfully', 'सहेजा गया'))
   }
   if (!response.ok || data.error)
-    throw Object.assign(new Error(data.error || 'Request failed.'), { status: response.status, code: data.code })
+    throw Object.assign(new Error(data.error || 'Request failed.'), { status: response.status })
   if (path === 'logout' || path === 'password' || data?.logout)
     localStorage.setItem('sjm-signout', String(Date.now()))
   return data

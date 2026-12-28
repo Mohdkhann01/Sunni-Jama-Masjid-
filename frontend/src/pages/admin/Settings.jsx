@@ -1,3 +1,4 @@
+import { DirectoryEditor } from '../Information.jsx'
 import { useState } from 'react'
 import { KeyRound, Save, UserRoundPlus } from 'lucide-react'
 import { api } from '@/api/client.js'
@@ -14,7 +15,10 @@ const options = {
   showRentals: t('Public rental registers', 'सार्वजनिक किराया रजिस्टर'),
   showNames: t('Show names in the public list and downloads', 'सूची और डाउनलोड में नाम दिखाएँ'),
   showMonths: t('Date filters, monthly totals and CSV download', 'तारीख फ़िल्टर, मासिक सारांश और CSV डाउनलोड'),
-  takeDonations: t('Accept donations, house dues and rent through Razorpay', 'Razorpay से दान और किराया लें'),
+  takeDonations: t(
+    'Accept donations, house dues and rent through Direct UPI',
+    'Direct UPI से दान और किराया लें'
+  ),
 }
 function Configuration({ data, refresh }) {
   const [s, set] = useState({
@@ -55,6 +59,7 @@ function Configuration({ data, refresh }) {
           <input value={s[k]} maxLength={60} required onChange={(e) => update(k, e.target.value)} />
         </label>
       ))}
+      <DirectoryEditor directory={s.directory || data.org.directory} update={(d) => update('directory', d)} />
       <h3>{t('Public visibility', 'सार्वजनिक जानकारी')}</h3>
       <p>
         {t(
@@ -62,52 +67,38 @@ function Configuration({ data, refresh }) {
           'सूचियों के लिए तारीख और फंड के आँकड़े चालू रखें। फ़ोन, बैंक संदर्भ और निजी नोट छुपे रहेंगे। पूरी रसीद आईडी से नाम की जाँच होगी।'
         )}
       </p>
-      {Object.entries(options).map(([k, label]) =>
-        k === 'takeDonations' && !data.paymentsReady ? (
-          <div className="stack-sm" key={k} id="razorpay">
-            <strong>{t('Online payments are off', 'ऑनलाइन भुगतान बंद है')}</strong>
-            <p>{t('Missing or invalid in backend/.env', 'backend/.env में जाँचें')}</p>
-            {(data.missingRazorFields || []).map((field) => (
-              <code style={{ overflowWrap: 'anywhere' }} key={field}>
-                {field}
-              </code>
-            ))}
-            <details>
-              <summary style={{ cursor: 'pointer' }}>{t('Set up Razorpay', 'Razorpay सेटअप देखें')}</summary>
-              <p>
-                {t(
-                  'Set the API key ID, key secret and separate webhook secret in backend/.env. Test keys require a separate database ending in _test.',
-                  'backend/.env में API Key ID, Key Secret और अलग Webhook Secret भरें। टेस्ट के लिए अलग _test डेटाबेस चाहिए।'
-                )}
-              </p>
-              <p>
-                {t('Use your public HTTPS domain with', 'अपने सार्वजनिक HTTPS डोमेन के साथ जोड़ें')}{' '}
-                <code>/api/payments/webhook</code> · payment.captured, order.paid, refund.processed
-              </p>
-              <p>
-                {t(
-                  'Restart the backend, recheck, then tick the Razorpay option and save settings.',
-                  'सर्वर दोबारा चलाएँ, फिर जाँचें और Razorpay चुनकर सेटिंग्स सेव करें।'
-                )}
-              </p>
-            </details>
-            <button className="btn outline" type="button" onClick={() => location.reload()}>
-              {t('Recheck after restart (reloads page)', 'रीस्टार्ट के बाद पेज फिर लोड करें')}
-            </button>
-          </div>
-        ) : (
-          <label key={k} className="check-row">
-            <input
-              type="checkbox"
-              id={k === 'takeDonations' ? 'razorpay' : undefined}
-              checked={s[k]}
-              disabled={k === 'showBalance' && (!s.showIncome || !s.showExpense)}
-              onChange={(e) => update(k, e.target.checked)}
-            />
-            {label}
-          </label>
-        )
-      )}
+      <h3>Direct UPI accounts</h3>
+      <p>
+        Enter the committee-approved UPI ID for each fund. A blank ID disables that fund. Verify both
+        recipients in your UPI app before publishing.
+      </p>
+      {['masjid', 'madrasa'].map((f) => (
+        <label key={f}>
+          {s[f]} · UPI ID
+          <input
+            name={f + 'Upi'}
+            value={s[f + 'Upi'] || ''}
+            maxLength={100}
+            onChange={(e) => update(f + 'Upi', e.target.value)}
+          />
+        </label>
+      ))}
+      <a className="link" href="/pay.html?review">
+        Verify incoming payments →
+      </a>
+      {Object.entries(options).map(([k, label]) => (
+        <label key={k} className="check-row">
+          <input
+            type="checkbox"
+            id={k === 'takeDonations' ? 'upi' : undefined}
+
+            checked={s[k]}
+            disabled={k === 'showBalance' && (!s.showIncome || !s.showExpense)}
+            onChange={(e) => update(k, e.target.checked)}
+          />
+          {label}
+        </label>
+      ))}
       <Notice error>{error}</Notice>
       {ok && <Notice positive>{t('Settings saved.', 'सेटिंग्स सेव हो गईं।')}</Notice>}
       <button disabled={busy} className="btn primary">
@@ -211,7 +202,7 @@ function ChangePassword() {
   )
 }
 export function SettingsPage({ data, refresh }) {
-  const admin = data.user.role === 'admin'
+  const admin = data.user.role === 'admin' && !data.user.delegated
   return (
     <main className="wrap">
       <div className="titlebox">
@@ -226,7 +217,7 @@ export function SettingsPage({ data, refresh }) {
             <Configuration {...{ data, refresh }} />
             <div className="panel stack-sm">
               <h3>{t('Connected services', 'कनेक्टेड सेवाएँ')}</h3>
-              {[['Razorpay', data.paymentsReady]].map(([name, ok]) => (
+              {[['Direct UPI', data.paymentsReady]].map(([name, ok]) => (
                 <div className="line" key={name}>
                   <strong>{name}</strong>
                   <span>
@@ -241,7 +232,6 @@ export function SettingsPage({ data, refresh }) {
                 </div>
               ))}
               <p>{t('WhatsApp: manual sharing only; no API required.', 'WhatsApp: केवल मैन्युअल शेयरिंग।')}</p>
-              <p>{t('Set credentials in the server environment.', 'क्रेडेंशियल सर्वर पर सेट करें।')}</p>
             </div>
           </div>
         )}

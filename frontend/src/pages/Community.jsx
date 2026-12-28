@@ -235,7 +235,7 @@ function MemberCommunity({ data }) {
                   </label>
                 ))}
               </div>
-              {['notice', 'homeTitle', 'homeSubtitle', 'homeDescription', 'contactAddress', 'contactPhone', 'contactEmail', ...Object.keys(links)].map((k) => (
+              {['notice', 'homeTitle', 'homeSubtitle', 'homeDescription', ...Object.keys(links)].map((k) => (
                 <label key={k}>
                   {k}
                   <textarea rows="3" maxLength={500} name={k} defaultValue={c.text[k]} />
@@ -306,14 +306,14 @@ function MemberCommunity({ data }) {
             {admin ? (
               <>
                 <a className="link" href="/pay.html?review">
-                  Earlier requests →
+                  Verify transfers →
                 </a>{' '}
                 Only the administrator can record a manual payment.
               </>
             ) : (
               t(
-                'Pay through Razorpay. Your receipt is issued automatically after confirmation.',
-                'Razorpay से भुगतान करें। भुगतान की पुष्टि होते ही रसीद मिल जाएगी।'
+                'Pay by UPI and submit your UTR for admin verification.',
+                'UPI से भुगतान करके UTR भेजें। एडमिन की पुष्टि पर रसीद मिलेगी।'
               )
             )}
           </Notice>
@@ -536,7 +536,7 @@ function MemberCommunity({ data }) {
                               defaultValue={b.outstanding / 100}
                             />
                           </label>
-                          <HouseMethod modes={data.formOptions.modes} />
+                          <HouseMethod fund={b.fund} modes={data.formOptions.modes} />
                           <label className="check-row">
                             <input type="checkbox" name="consent" />
                             WhatsApp sharing permission
@@ -560,10 +560,7 @@ function MemberCommunity({ data }) {
                     'No unpaid rental is linked. If an item is missing, ask the committee to check the rental register.',
                     'कोई किराया बाकी नहीं है। यदि सामान नहीं दिख रहा है तो समिति से संपर्क करें।'
                   )
-                : t(
-                    'Check the name and item, then pay through Razorpay.',
-                    'नाम और सामान जाँचकर भुगतान का तरीका चुनें।'
-                  )}
+                : t('Check the name and item, then pay by UPI.', 'नाम और सामान जाँचकर भुगतान का तरीका चुनें।')}
             </Notice>
           )}
           {!rentHelp && !rentals.length && <p>{t('No unpaid rentals linked.', 'कोई किराया बाकी नहीं है।')}</p>}
@@ -595,6 +592,9 @@ function MemberCommunity({ data }) {
             Print statement / Save PDF
           </button>
           <h2 id="mine">{admin ? 'My online receipts' : t('My receipts', 'मेरी रसीदें')}</h2>
+          <a className="btn primary" href="/pay.html?review">
+            UPI status &amp; receipts →
+          </a>
           <Payments pdf={pdf} reload={reload} />
           {!c.mine.length && <p>No receipts yet.</p>}
           {c.mine.map((e) => (

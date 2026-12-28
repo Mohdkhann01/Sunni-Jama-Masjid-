@@ -4,32 +4,18 @@ import {
   LayoutDashboard,
   LockKeyhole,
   LogOut,
-  MapPin,
   Menu,
   Package,
   ReceiptText,
   Settings,
-  ShieldCheck,
   X,
 } from 'lucide-react'
 import { api } from '@/api/client.js'
-import { defaults, page, isStaff, hindi, t, titles, url } from '@/utils/display.js'
+import { page, isStaff, t, titles, url } from '@/utils/display.js'
 import { Notice } from '@/components/Controls.jsx'
 
-export function Brand({ org = defaults }) {
-  return (
-    <a href="/" className="brand">
-      <img src={org.logo || '/mark.svg'} width="47" height="47" alt="" />
-      <span>
-        <strong>{hindi && org.masjid === defaults.masjid ? 'सुन्नी जामा मस्जिद' : org.masjid}</strong>
-        <small>
-          <MapPin size={13} />
-          {hindi && org.village === defaults.village ? 'रुआज़ा सैफ़ान पट्टी' : org.village}
-        </small>
-      </span>
-    </a>
-  )
-}
+import { Brand } from './Brand.jsx'
+export { Brand }
 export function Header({ data }) {
   const [mobile, setMobile] = useState(false),
     [error, setError] = useState('')
@@ -136,33 +122,10 @@ export function Header({ data }) {
       <Notice error>{error}</Notice>
       {data?.test && (
         <div className="previewbar">
-          {t('Razorpay test mode · No real payments', 'टेस्ट मोड · असली भुगतान नहीं')}
+          {t('UPI test mode · No real payments', 'टेस्ट मोड · असली भुगतान नहीं')}
         </div>
       )}
     </>
   )
 }
-export function Footer({ data }) {
-  const org = data?.org || defaults
-  const c = data?.content || {}
-  return (
-    <footer className="community-footer">
-      <div className="wrap footer-grid">
-        <section><Brand org={org} /><p>{t('Community service, transparent accounts and secure payments.', 'सामुदायिक सेवा, पारदर्शी हिसाब और सुरक्षित भुगतान।')}</p></section>
-        <section><h3>{t('Quick links', 'महत्वपूर्ण लिंक')}</h3>
-          <a href="/donate.html">{t('Donate online', 'ऑनलाइन दान')}</a>
-          <a href="/pay.html">{t('Pay dues & rent', 'बकाया और किराया')}</a>
-          <a href="/verify.html">{t('Verify receipt', 'रसीद जाँचें')}</a>
-          <a href="/reports.html">{t('Accounts & reports', 'हिसाब और रिपोर्ट')}</a>
-        </section>
-        <section><h3>{t('Contact the committee', 'समिति से संपर्क')}</h3>
-          <p>{c.contactAddress || org.village}</p>
-          {c.contactPhone && <a href={'tel:' + c.contactPhone.replace(/[^+0-9]/g, '')}>{c.contactPhone}</a>}
-          {c.contactEmail && <a href={'mailto:' + c.contactEmail}>{c.contactEmail}</a>}
-          {!c.contactPhone && !c.contactEmail && <p>{t('Contact details not yet published.', 'संपर्क विवरण अभी प्रकाशित नहीं हैं।')}</p>}
-        </section>
-      </div>
-      <div className="wrap footer-bottom"><span>© {new Date().getFullYear()} {org.masjid}</span><span>{t('INR · India Standard Time', 'भारतीय रुपये · भारतीय समय')}</span><a href="/login.html"><ShieldCheck size={17}/>{t('Account access', 'खाता लॉग इन')}</a></div>
-    </footer>
-  )
-}
+export { Footer } from '../pages/Information.jsx'

@@ -36,9 +36,9 @@ const render = async (path, name, props = {}) => {
   return renderToStaticMarkup(createElement(module[name], { data, range: { period: 'all' }, ...props }))
 }
 
-test('Nineteen pages share the React entry and keep their public addresses', async () => {
+test('Twenty-four pages share the React entry and keep their public addresses', async () => {
   const pages = (await readdir('html')).filter((file) => file.endsWith('.html'))
-  assert.equal(pages.length, 19)
+  assert.equal(pages.length, 24)
   for (const file of pages) {
     const html = await readFile('html/' + file, 'utf8')
     assert.ok(html.includes('data-page="' + file.slice(0, -5) + '"'))
@@ -59,7 +59,7 @@ test('Homepage totals are visible to guests', async () => {
 })
 test('Guest payments use a name, a mobile, and an editable amount', async () => {
   const view = await render('pages/Donate', 'Donate')
-  for (const control of ['name="party"', 'name="phone"', 'type="number"', 'Chanda', 'Pay with Razorpay'])
+  for (const control of ['name="party"', 'name="phone"', 'type="number"', 'Chanda', 'Continue to UPI'])
     assert.ok(view.includes(control), control)
   assert.doesNotMatch(view, /type="password"/)
 })
@@ -88,19 +88,19 @@ test('An admin can enter a rental price and select daily or fixed billing', asyn
   assert.match(view, /value="fixed"/)
   assert.match(view, /value="day"/)
 })
-test('Admin sees missing Razorpay fields or an enabled payment switch', async () => {
+test('Admin sees separate UPI fields and a payment switch', async () => {
   const staff = {
     ...data,
     user: { role: 'admin', name: 'committee' },
     settings: { ...data.org, takeDonations: false },
   }
   const settings = (extra) => render('pages/admin/Settings', 'SettingsPage', { data: { ...staff, ...extra } })
-  const off = await settings({ paymentsReady: false, missingRazorFields: ['RAZORPAY_WEBHOOK_SECRET'] })
-  assert.match(off, /RAZORPAY_WEBHOOK_SECRET/)
-  assert.match(off, /Set up Razorpay/)
+  const off = await settings({ paymentsReady: false })
+  assert.match(off, /masjidUpi/)
+  assert.match(off, /madrasaUpi/)
   const ready = await settings({ paymentsReady: true })
-  assert.match(ready, /<input[^>]+id="razorpay"[^>]*>/)
-  assert.doesNotMatch(ready, /<input[^>]*disabled[^>]*id="razorpay"|<input[^>]*id="razorpay"[^>]*disabled/)
+  assert.match(ready, /<input[^>]+id="upi"[^>]*>/)
+  assert.doesNotMatch(ready, /<input[^>]*disabled[^>]*id="upi"|<input[^>]*id="upi"[^>]*disabled/)
 })
 
 test('Closed campaign link never silently becomes a general donation', async () => {
@@ -113,13 +113,13 @@ test('Closed campaign link never silently becomes a general donation', async () 
     location.search = ''
   }
 })
-test('Web checkout uses only Razorpay and does not offer a manual fallback', async () => {
+test('UPI checkout respects the admin switch and has no proof upload', async () => {
   const view = await render('pages/Donate', 'Donate', { data: { ...data, donations: false } })
-  assert.match(view, /Razorpay is currently unavailable/)
+  assert.match(view, /Direct UPI is currently unavailable/)
   assert.doesNotMatch(view, /<form|Submit for confirmation/)
   const live = await render('pages/Donate', 'Donate')
-  assert.match(live, /Pay with Razorpay/)
-  assert.doesNotMatch(live, /Submit for confirmation|Direct UPI|name="proof"/)
+  assert.match(live, /Continue to UPI/)
+  assert.doesNotMatch(live, /Razorpay|name="proof"/)
 })
 
 test('V3 homepage uses configured identity, services, fund links and member dashboard', async () => {
@@ -149,5 +149,45 @@ test('Donation amount and fund persist after login without affecting other route
     assert.doesNotMatch(await render('pages/Donate', 'Donate'), /value="-100"/)
   } finally {
     location.search = ''
+  }
+})
+test('Footer hides missing contacts and formats public details and map links', async () => {
+  const org = { ...data.org, directory: { district: 'Azamgarh', state: 'Uttar Pradesh', pin: '276138' } }
+  const view = await render('pages/Information', 'Footer', { data: { org } })
+  assert.match(view, /Azamgarh, Uttar Pradesh 276138/)
+  assert.doesNotMatch(view, /wa\.me|tel:|mailto:/)
+  const filled = await render('pages/Information', 'Footer', {
+    data: {
+      org: { ...org, directory: { phone: '9000000000', whatsapp: '9000000000', email: 'test@example.org' } },
+    },
+  })
+  for (const match of [
+    'tel:+919000000000',
+    'wa.me/919000000000',
+    'mailto:test@example.org',
+    '/privacy.html',
+    '/refunds.html',
+  ])
+    assert.ok(filled.includes(match))
+})
+test('Duas rotate across shares and reloads without retaining phone or receipt data', async () => {
+  const { nextDua, prayers } = await import('../src/utils/dua.js')
+  let state
+  const storage = {
+    getItem: () => state,
+    setItem: (k, v) => {
+      state = v
+    },
+  }
+  let last = ''
+  for (let n = 0; n < 4; n++) {
+    const batch = new Set()
+    for (let i = 0; i < prayers.length; i++) {
+      const line = nextDua(storage)
+      assert.notEqual(line, last)
+      last = line
+      batch.add(line)
+    }
+    assert.equal(batch.size, prayers.length)
   }
 })

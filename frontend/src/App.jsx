@@ -15,6 +15,7 @@ import { FundPage } from '@/pages/FundPage.jsx'
 import { PaymentHistory } from './pages/PaymentHistory.jsx'
 import { Donate, PayCheckout } from '@/pages/Donate.jsx'
 import { Verify } from '@/pages/Verify.jsx'
+import { InfoPage, publicPages, Welcome } from './pages/Information.jsx'
 import { Login } from '@/pages/Login.jsx'
 import { Dashboard } from '@/pages/admin/Dashboard.jsx'
 import { SettingsPage } from '@/pages/admin/Settings.jsx'
@@ -27,8 +28,8 @@ export function App() {
   const query = new URLSearchParams({ from: range.from || '', to: range.to || '' })
   const { data, error, loading } = useData((isStaff ? 'staff?' : 'public?') + query, revision)
   useEffect(() => {
-    if (data && page === 'settings' && location.hash === '#razorpay')
-      document.getElementById('razorpay')?.scrollIntoView({ block: 'center' })
+    if (data && page === 'settings' && location.hash === '#upi')
+      document.getElementById('upi')?.scrollIntoView({ block: 'center' })
   }, [data])
   const {
     data: showcase = [],
@@ -55,7 +56,7 @@ export function App() {
       login: Login,
       admin: Dashboard,
       settings: SettingsPage,
-    }[page] || Ledger
+    }[page] || (publicPages.includes(page) ? InfoPage : Ledger)
   return (
     <>
       {page !== 'index' && (
@@ -136,7 +137,12 @@ export function App() {
           </button>
         </main>
       ) : data ? (
-        !data.user && page !== 'verify' && page !== 'index' && page !== 'guide' ? (
+        !data.user &&
+        !publicPages.includes(page) &&
+        page !== 'verify' &&
+        page !== 'donate' &&
+        page !== 'index' &&
+        page !== 'guide' ? (
           <Login data={data} />
         ) : (
           <Suspense fallback={<Warmup />}>
@@ -151,6 +157,7 @@ export function App() {
           <Warmup />
         </main>
       )}
+      {data?.user && <Welcome user={data.user} />}
       <Footer data={data} />
       {page !== 'index' && (
         <nav className="vbottom" aria-label={t('Menu', 'मेन्यू')}>

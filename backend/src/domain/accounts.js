@@ -1,5 +1,7 @@
 // Validate accounting data and determine what each public report may contain.
+import { directoryDefaults, parseDirectory } from './directory.js'
 export const defaults = {
+  directory: directoryDefaults,
   masjid: 'Sunni Jama Masjid',
   madrasa: 'Madrasa',
   village: 'Ruaza Saifan Patti',
@@ -12,6 +14,8 @@ export const defaults = {
   showRentals: true,
   showNames: true,
   takeDonations: false,
+  masjidUpi: '',
+  madrasaUpi: '',
 }
 export const funds = ['masjid', 'madrasa']
 export const types = ['income', 'expense']
@@ -60,10 +64,15 @@ export function clean(value, max = 100, required = false, label = 'Field') {
 }
 export function parseSettings(input) {
   const s = {}
+  if (input.directory !== undefined) s.directory = parseDirectory(input.directory, clean, check)
   for (const k of ['masjid', 'madrasa', 'village']) s[k] = clean(input[k], 60, true, k)
   for (const k of Object.keys(defaults).filter((k) => typeof defaults[k] === 'boolean')) {
     check(typeof input[k] === 'boolean')
     s[k] = input[k]
+  }
+  for (const k of ['masjidUpi', 'madrasaUpi']) {
+    s[k] = clean(input[k], 100)
+    check(!s[k] || /^[a-z0-9][a-z0-9._-]+@[a-z0-9][a-z0-9.-]+$/i.test(s[k]), 'Check the UPI ID for ' + k)
   }
   s.showBalance = s.showBalance && s.showIncome && s.showExpense
   return s

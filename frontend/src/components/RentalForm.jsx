@@ -292,7 +292,7 @@ export function RentalForm({ action, fund, actions, item, loan, close, done, dat
                   ))}
                 </Select>
               </label>
-              {mode === 'QR code' && <CollectionQR />}
+              {mode === 'QR code' && <CollectionQR fund={fund} />}
               <label>
                 {t('Reference', 'संदर्भ')}
                 <input key={mode} name="ref" maxLength="65" required={!['Cash', 'Other'].includes(mode)} />

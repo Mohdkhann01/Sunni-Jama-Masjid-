@@ -443,7 +443,7 @@ export function Field({ user }) {
           <p>
             {d.admin
               ? 'Keep this page open to save a draft. Reconnect and verify cash before posting.'
-              : 'Only an administrator can record payments. Use Pay for your own Razorpay payments.'}
+              : 'Only an administrator can record payments. Use Pay for your own UPI payments.'}
           </p>
           {Object.entries(drafts).map(([id, r]) => (
             <div key={id} className="controls">

@@ -1,0 +1,125 @@
+#upi-step {
+  width: min(94vw, 435px);
+  margin: auto;
+  max-height: 94dvh;
+  background: white;
+  color: #103e34;
+  overflow: auto;
+}
+#upi-step .up-order {
+  background: radial-gradient(ellipse at 100% 0, #18755d, transparent 70%), #063d32;
+  color: #fff;
+  padding: 18px 24px;
+  overflow-wrap: anywhere;
+}
+.up-top,
+.up-line,
+.up-top span,
+.up-id,
+#upi-step .up-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.up-top span {
+  font:
+    700 18px Lora,
+    serif;
+}
+.up-top img {
+  filter: brightness(0) invert(1);
+}
+#upi-step .up-top button,
+#upi-step .up-id button {
+  background: #ffffff18;
+  color: inherit;
+  display: grid;
+  place-items: center;
+  padding: 9px;
+  border: 0;
+  border-radius: 50%;
+}
+#upi-step .up-order p {
+  color: #d0e9e0;
+  font-size: 14px;
+  margin: 14px 0 0;
+}
+.up-order strong {
+  font:
+    700 29px DM,
+    sans-serif;
+}
+.up-line {
+  margin-top: 14px;
+  font:
+    600 13px DM,
+    Hindi,
+    sans-serif;
+}
+.up-line span {
+  border-top: 3px solid #83deb4;
+  padding-top: 8px;
+  flex: 1;
+}
+.up-line .up-dim {
+  border-color: #ffffff36;
+  color: #c5dcd6;
+}
+.up-body {
+  display: grid;
+  gap: 11px;
+  padding: 20px 24px;
+  text-align: center;
+  grid-template-columns: minmax(0, 1fr);
+}
+#upi-step h2 {
+  font-size: 22px;
+  margin: 0;
+}
+.up-id {
+  background: #edf6f2;
+  border-radius: 12px;
+  padding: 3px 9px 3px 14px;
+  color: #114b39;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+#upi-step .up-toggle {
+  justify-content: center;
+  color: #126049;
+  font-weight: 650;
+  min-height: 36px;
+}
+.up-qr {
+  width: min(100%, 196px);
+  border: 1px solid #dce6e0;
+  border-radius: 15px;
+  margin: auto;
+}
+#upi-step small {
+  color: #4e6860;
+  line-height: 1.45;
+  font-size: 13px;
+}
+#upi-step label {
+  text-align: left;
+}
+#upi-step input {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.07em;
+}
+@media (max-width: 540px) {
+  #upi-step {
+    width: 100%;
+    margin: auto auto 0;
+    border-radius: 22px 22px 0 0;
+  }
+  .up-body {
+    padding: 16px 18px max(18px, env(safe-area-inset-bottom));
+  }
+}
+body:has(#upi-step[open]) {
+  overflow: hidden;
+}

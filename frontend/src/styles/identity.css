@@ -1,0 +1,36 @@
+@media screen {
+  :root { --pine: #074b39; --jade: #096547; --display-face: Lora, Hindi, serif; }
+  header .brand strong, main h1, main h2, .community-foot h3, .community-foot h3 a:not(.brand), .community-foot .brand strong {
+    font-family: var(--display-face);
+    letter-spacing: -.026em;
+    line-height: 1.22;
+    text-wrap: balance;
+  }
+  body:not([data-dark='yes']) :is(.panel, .login-form, .servicegrid, .quickwork) :is(h1,h2) { color: var(--pine); }
+  body:not([data-dark='yes']) .btn.primary { background: var(--jade); border-color: var(--jade); color:white }
+  body:not([data-dark='yes']) .btn.primary:hover:not(:disabled) { background: var(--pine) }
+  body:not([data-dark='yes']) .panel { border-radius: 18px; border-color:#dae6df; box-shadow:0 6px 24px #063c2b08 }
+  :is(a,button,input,select,textarea):focus-visible { outline: 3px solid #36b38f; outline-offset: 3px }
+  header nav a[aria-current='page'] { box-shadow: inset 0 -2px #58b193 }
+  .community-foot {
+    background: radial-gradient(ellipse at left bottom,#0a493c,transparent 66%),linear-gradient(115deg,#052e29,#062722);
+    border-top: 4px solid #468874;
+  }
+  .community-foot .brand { display:flex; color:#c7e7d9; }
+  .community-foot .brand strong { color:white; font-size:clamp(18px,1.5vw,22px) }
+  .community-foot .brand img { width:46px;height:46px;object-fit:contain }
+  .community-foot .brand img[src='/mark.svg'] {filter:brightness(0) invert(1)}
+  .community-foot .brand small {color:#c1ded3}
+  .community-foot h3, .community-foot h3 a:not(.brand) {font-size:19px}
+  .community-foot h3::after {content:'';display:block;width:30px;height:2px;background:#72bda2;margin-top:9px}
+  .community-foot h3 a:not(.brand) {margin:0}
+  .community-foot .foot-intro a:last-child, .community-foot .foot-policy button {border:1px solid #ffffff36; border-radius:24px; padding:6px 15px; background:#ffffff07}
+  .community-foot a:not(.brand):hover {text-decoration:underline;text-underline-offset:4px}
+  .community-foot .foot-credit {color:#bed7ce}
+  @media(max-width:700px) {
+    .community-foot .foot-grid {gap:24px 14px;padding:34px 0 24px}
+    .community-foot .foot-contact {border-top:1px solid #ffffff24;padding-top:20px}
+    .community-foot h3 {margin-bottom:8px}
+    .community-foot .foot-policy {gap:4px 16px}
+  }
+}

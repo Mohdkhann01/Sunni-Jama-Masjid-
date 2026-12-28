@@ -1,3 +1,4 @@
+import { openChat, withDua } from '@/utils/dua.js'
 import { useState } from 'react'
 import { Download, FileX, MessageCircle, Printer, Share2 } from 'lucide-react'
 import { api } from '@/api/client.js'
@@ -20,12 +21,18 @@ export function Receipt({ entry, close, download, user, changed = () => {} }) {
     [t('Payment method', 'भुगतान का तरीका'), e.mode],
     [t('Reference', 'संदर्भ'), e.ref],
   ]
+  const [ready, setReady] = useState(null)
+  const canSend = !voided && !e.test && e.consent && /^[6-9]\d{9}$/.test(e.phone || '')
+  const path = 'copy/' + encodeURIComponent(e.id) + '/pdf'
   const message = [
     e.org[e.fund] + ' · ' + e.org.village,
     title + ' ' + e.id,
     dateText(e.when) + ' ' + e.when.slice(11) + ' IST',
     ...rows.slice(0, 4).map(([l, v]) => l + ' — ' + v),
     t('Amount', 'राशि') + ' ' + money(e.paise),
+    '',
+    'PDF · ' + location.origin + '/api/' + path,
+    t('Verify receipt', 'रसीद जाँचें') + ' · ' + location.origin + '/verify.html#' + encodeURIComponent(e.id),
   ].join('\n')
   async function perform(task) {
     setBusy(true)
@@ -42,15 +49,24 @@ export function Receipt({ entry, close, download, user, changed = () => {} }) {
   const pdf = () => perform(async () => saveBlob(await fetchPdf(), e.id + '.pdf'))
   const share = () =>
     perform(async () => {
-      const file = new File([await fetchPdf()], e.id + '.pdf', { type: 'application/pdf' })
-      if (!navigator.canShare?.({ files: [file] })) {
-        saveBlob(file, file.name)
+      if (!ready) {
+        const file = new File([await api(path)], e.id + '.pdf', { type: 'application/pdf' })
+        if (!navigator.canShare?.({ files: [file] })) {
+          saveBlob(file, file.name)
+          return
+        }
+        setReady(file)
         return
       }
+      const text = withDua(message, localStorage)
       try {
-        await navigator.share({ files: [file], title: e.id })
+        await navigator.share({ files: [ready], title: e.id, text })
+        setReady(null)
       } catch (err) {
-        if (err.name !== 'AbortError') throw err
+        if (err.name !== 'AbortError') {
+          saveBlob(ready, ready.name)
+          throw err
+        }
       }
     })
   const act = (path, payload) =>
@@ -134,22 +150,24 @@ export function Receipt({ entry, close, download, user, changed = () => {} }) {
           <Printer />
           {t('Print', 'प्रिंट')}
         </button>
-        {!voided && navigator.canShare && (
+        {canSend && typeof navigator !== 'undefined' && navigator.share && navigator.canShare && (
           <button className="btn outline" onClick={share} disabled={busy}>
             <Share2 />
-            {t('Share PDF', 'PDF शेयर करें')}
+            {ready
+              ? t('Share PDF + dua', 'PDF और दुआ भेजें')
+              : t('Prepare PDF to share', 'PDF शेयर करने के लिए तैयार करें')}
           </button>
         )}
-        {!voided && e.phone && e.consent && !e.test && (
-          <a
+        {canSend && (
+          <button
+            type="button"
             className="btn outline"
-            href={'https://wa.me/91' + e.phone + '?text=' + encodeURIComponent(message)}
-            target="_blank"
-            rel="noopener noreferrer"
+            disabled={busy}
+            onClick={() => openChat(e.phone, message)}
           >
             <MessageCircle />
             {t('Open WhatsApp', 'WhatsApp खोलें')}
-          </a>
+          </button>
         )}
         {user?.role === 'admin' &&
           !user.delegated &&
@@ -164,11 +182,11 @@ export function Receipt({ entry, close, download, user, changed = () => {} }) {
             </button>
           )}
       </div>
-      {!voided && e.phone && e.consent && !e.test && (
+      {canSend && (
         <Notice>
           {t(
-            'Download PDF first, then open WhatsApp. Attach the downloaded receipt and press Send yourself. No message is sent automatically.',
-            'पहले PDF डाउनलोड करें, फिर WhatsApp खोलें और रसीद अटैच करके खुद भेजें।'
+            'WhatsApp includes a dua and receipt PDF link. Check the recipient before pressing Send.',
+            'WhatsApp में दुआ और रसीद का PDF लिंक होगा। भेजने से पहले नंबर जाँचें।'
           )}
         </Notice>
       )}

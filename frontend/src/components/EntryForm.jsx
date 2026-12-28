@@ -188,7 +188,7 @@ export function EntryForm({ fund, type, close, saved, data }) {
             </Select>
           </label>
         </div>
-        {mode === 'QR code' && income && <CollectionQR />}
+        {mode === 'QR code' && income && <CollectionQR fund={f} />}
         <label>
           {t('UTR / cheque / bill reference', 'UTR / चेक / बिल का नंबर')}
           {['Cash', 'Other'].includes(mode) && t(' (optional)', ' (वैकल्पिक)')}
@@ -206,8 +206,8 @@ export function EntryForm({ fund, type, close, saved, data }) {
         {consent && (
           <Notice>
             {t(
-              'Saving creates a receipt. Download the PDF, open WhatsApp and attach it manually. Nothing is sent automatically.',
-              'सेव करने पर रसीद बनेगी। PDF डाउनलोड करके WhatsApp पर खुद भेजें।'
+              'Save to create a receipt. Open WhatsApp to review the details, dua and PDF link before sending.',
+              'सेव करके रसीद बनाएँ। WhatsApp में विवरण, दुआ और PDF लिंक जाँचकर खुद भेजें।'
             )}
           </Notice>
         )}

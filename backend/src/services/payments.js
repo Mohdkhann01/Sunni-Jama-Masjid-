@@ -384,6 +384,21 @@ export function payments(db, cfg, fetcher = fetch) {
       const r = event.payload?.refund?.entity
       await refund(r, event.created_at)
     }
+    if (event.event === 'payment.failed' && validId(p?.order_id, 'order') && p.status === 'failed') {
+      await orders.updateOne(
+        { _id: p.order_id, paymentId: { $exists: false }, 'input.paise': p.amount },
+        { $set: { state: 'Failed' } }
+      )
+    }
+    if (['payment.failed', 'payment.captured', 'order.paid', 'refund.processed'].includes(event.event)) {
+      await db
+        .collection('gatewayStatus')
+        .updateOne(
+          { _id: test ? 'test' : 'live' },
+          { $set: { lastHook: new Date(), event: event.event } },
+          { upsert: true }
+        )
+    }
     res.sendStatus(204)
   }
   async function receipt(req, res, next) {
@@ -395,5 +410,22 @@ export function payments(db, cfg, fetcher = fetch) {
     req.receipt = await entries.findOne({ orderId: id })
     next()
   }
-  return { create, verify, webhook, receipt, reconcile, history }
+  async function status(req, res) {
+    const hook = await db.collection('gatewayStatus').findOne({ _id: test ? 'test' : 'live' })
+    const endpoint = cfg.RENDER_EXTERNAL_URL || cfg.APP_URL
+    res.json({
+      enabled,
+      test,
+      lastHook: hook?.lastHook,
+      event: hook?.event,
+      url: new URL('/api/payments/webhook', endpoint || 'http://localhost:5000').href,
+    })
+  }
+  async function probe(req, res) {
+    await limit(db, 'gateway-probe', req.user._id, 5)
+    const result = await remote('orders?count=1')
+    check(Array.isArray(result?.items), 'Unable to verify the API keys.', 502)
+    res.json({ ok: true, test })
+  }
+  return { create, verify, webhook, receipt, reconcile, history, status, probe }
 }

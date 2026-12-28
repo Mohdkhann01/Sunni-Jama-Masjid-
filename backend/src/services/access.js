@@ -107,28 +107,30 @@ export function access(app, db) {
     await limit(db, 'redeem', req.ip, 6)
     const _id = userName(req.body.name),
       token = digest(clean(req.body.token, 100, true))
-    const u = await users.findOne({
+    await limit(db, 'redeem-user', _id, 8)
+    const match = () => ({
       _id,
       active: true,
-      role: 'viewer',
-      resetHash: token,
-      expires: { $gt: new Date() },
+      $or: [
+        { role: 'viewer', resetHash: token, expires: { $gt: new Date() } },
+        {
+          'emailReset.hash': token,
+          'emailReset.expires': { $gt: new Date() },
+          $expr: { $eq: ['$version', '$emailReset.version'] },
+        },
+      ],
     })
+    const u = await users.findOne(match())
     check(u, 'Invalid or expired reset code.', 403)
     const c = await credentials(req.body.password)
     const r = await users.updateOne(
-      {
-        _id,
-        active: true,
-        role: 'viewer',
-        expires: { $gt: new Date() },
-        resetHash: token,
-        version: u.version,
-      },
-      { $set: c, $unset: { resetHash: '', expires: '', emailResetHash: '', emailResetExpiry: '', pendingEmail: '', emailProof: '', emailProofExpiry: '' } }
+      { ...match(), version: u.version },
+      { $set: c, $unset: { resetHash: '', expires: '', emailReset: '', emailDraft: '' } }
     )
     check(r.modifiedCount, 'Reset expired.', 409)
     await sessions.deleteMany({ name: _id })
+    await db.collection('recovery').deleteOne({ _id })
+    void app.locals.mail.send(u.verifiedEmail, 'changed')
     res.json({ ok: true })
   })
 }
@@ -140,6 +142,8 @@ export function privateAccess(app, db) {
     const u = req.user
     const devices = await sessions.find({ name: u._id, expireAt: { $gt: new Date() } }).toArray()
     res.json({
+      mailEnabled: app.locals.mail.enabled,
+      verifiedEmail: u.verifiedEmail || null,
       enabled: !!u.totp,
       devices: devices.map((s) => ({
         id: s._id,
@@ -192,7 +196,7 @@ export function privateAccess(app, db) {
       )
       const result = await users.updateOne(
         { _id: u._id, version: u.version },
-        { $set: { totp: enabling ? key : null, version: random() }, $unset: { otpStep: '', resetHash: '', emailResetHash: '', emailResetExpiry: '', pendingEmail: '', emailProof: '', emailProofExpiry: '' } }
+        { $set: { totp: enabling ? key : null, version: random() }, $unset: { otpStep: '', resetHash: '' } }
       )
       check(result.modifiedCount, 'Log in again.', 409)
       await sessions.deleteMany({ name: u._id })
@@ -219,7 +223,7 @@ export function privateAccess(app, db) {
     )
     await users.updateOne(
       { _id: name },
-      { $set: { rights: b.rights, position: b.position, version: random() }, $unset: { resetHash: '', emailResetHash: '', emailResetExpiry: '', pendingEmail: '', emailProof: '', emailProofExpiry: '' } }
+      { $set: { rights: b.rights, position: b.position, version: random() }, $unset: { resetHash: '' } }
     )
     await sessions.deleteMany({ name })
     res.json({ ok: true })

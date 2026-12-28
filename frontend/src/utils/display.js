@@ -18,6 +18,22 @@ if (urdu) {
   document.documentElement.dir = 'rtl'
 }
 const translations = {
+  'Forgot password?': 'پاس ورڈ بھول گئے؟',
+  'Contact us': 'رابطہ کریں',
+  'Member & admin access': 'رکن اور منتظم',
+  'Six-digit code': 'چھ ہندسوں کا کوڈ',
+  'Reset code': 'ری سیٹ کوڈ',
+  'Request reset code': 'کوڈ کی درخواست کریں',
+  'I have a reset code': 'میرے پاس کوڈ ہے',
+  'Password changed. Sign in above.': 'پاس ورڈ بدل گیا۔ دوبارہ لاگ ان کریں۔',
+  'Ask the committee to verify your identity and issue a private reset code. Admins use the server reset command.':
+    'شناخت کی تصدیق اور ذاتی کوڈ کے لیے کمیٹی سے رابطہ کریں۔ منتظم سرور کا ری سیٹ کمانڈ استعمال کریں۔',
+  'Prepare PDF to share': 'پی ڈی ایف تیار کریں',
+  'Share PDF + dua': 'رسید اور دعا بھیجیں',
+  'WhatsApp includes a dua and receipt PDF link. Check the recipient before pressing Send.':
+    'واٹس ایپ میں دعا اور رسید کا لنک شامل ہے۔ بھیجنے سے پہلے نمبر جانچیں۔',
+  'Save to create a receipt. Open WhatsApp to review the details, dua and PDF link before sending.':
+    'رسید محفوظ کریں۔ واٹس ایپ پر تفصیل، دعا اور لنک جانچ کر خود بھیجیں۔',
   'Support the Masjid and Madrasa, pay your dues and follow how community funds are used.':
     'مسجد اور مدرسے کی مدد کریں، واجبات ادا کریں اور چندے کا حساب دیکھیں۔',
   'Donate to': 'عطیہ دیں',

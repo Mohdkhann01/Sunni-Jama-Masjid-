@@ -1,0 +1,336 @@
+.community-foot {
+  background: #052e29;
+  color: #cfdfd9;
+  padding: 0;
+  border: 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.foot-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 0.8fr 0.85fr 1.3fr;
+  gap: 4%;
+  padding: 54px 0 42px;
+}
+.foot-grid > div {
+  min-width: 0;
+}
+.community-foot a:not(.brand),
+.community-foot button {
+  font-size: 15px;
+  color: #d0e5dc;
+  font-weight: 480;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  width: fit-content;
+}
+.community-foot h3,
+.community-foot h3 a:not(.brand) {
+  font:
+    650 17px DM,
+    Hindi,
+    sans-serif;
+  color: white;
+  margin-bottom: 14px;
+  min-height: 30px;
+}
+.community-foot a:not(.brand):hover,
+.community-foot button:hover,
+.community-foot .foot-intro a:last-child,
+.community-foot .contact-list a:last-of-type {
+  color: #8ee9ba;
+}
+.foot-intro strong {
+  font:
+    650 21px DM,
+    Hindi,
+    sans-serif;
+  color: white;
+}
+.foot-intro p {
+  color: #adc8be;
+  margin: 16px 0;
+  max-width: 34ch;
+  font-size: 15px;
+}
+.white-mark {
+  filter: brightness(0) invert(1);
+}
+.contact-list {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.contact-list a,
+.contact-list > div,
+.social {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.contact-list a {
+  min-height: 32px;
+  align-items: center;
+  font-weight: 600;
+}
+.contact-list svg {
+  width: 18px;
+  height: 21px;
+  flex: none;
+}
+.contact-list .social {
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.social:empty {
+  display: none;
+}
+.foot-policy,
+.foot-credit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  padding: 15px 0;
+  border-top: 1px solid #b2e2ce35;
+}
+.foot-policy button {
+  margin-inline-start: auto;
+  border: 1px solid #7ab8a65c;
+  border-radius: 28px;
+  padding: 5px 15px;
+}
+.foot-credit {
+  justify-content: space-between;
+  font-size: 13px;
+  color: #a8c6bb;
+  padding-bottom: 24px;
+}
+.foot-credit b {
+  color: white;
+}
+.site-info {
+  max-width: 1100px;
+}
+.info-banner {
+  border-radius: 22px;
+  background:
+    linear-gradient(90deg, #043b32 20%, #042b26cc 56%, #00151942),
+    url('/assets/ruaza.webp') right 46%/65% auto no-repeat,
+    #062c28;
+  padding: clamp(32px, 6vw, 76px) 6%;
+  color: white;
+}
+.info-banner small,
+.auth-tag {
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  font-weight: 650;
+  color: #a0f2cd;
+}
+.info-banner h1 {
+  font-size: clamp(30px, 5vw, 62px);
+  letter-spacing: -0.05em;
+  line-height: 1.13;
+  color: white;
+  margin-top: 12px;
+}
+.info-columns {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 24px;
+  margin-top: 24px;
+  align-items: start;
+}
+.info-columns p,
+.info-columns .contact-list {
+  line-height: 1.7;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.info-columns .panel {
+  margin: 0;
+}
+.info-columns .public-note {
+  border-inline-start: 3px solid #087854;
+  padding-inline-start: 16px;
+}
+.directory-edit {
+  border-radius: 15px;
+  padding: 16px;
+  background: #0587600a;
+  border: 1px solid #b7d9cc;
+}
+.directory-edit summary,
+.login-form summary {
+  font-weight: 650;
+  cursor: pointer;
+  color: #08644c;
+}
+.directory-edit label,
+.directory-edit p,
+.directory-edit button,
+.login-form details[open] summary {
+  margin-block: 15px;
+}
+.directory-edit textarea {
+  width: 100%;
+  resize: vertical;
+}
+.auth-tag,
+.auth-links,
+.login-greeting {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.auth-tag {
+  color: #056247;
+  font-size: 12px;
+  text-transform: uppercase;
+  align-self: flex-start;
+  background: #e4f7ef;
+  padding: 8px 14px;
+  border-radius: 24px;
+}
+.login-form .auth-tag + h1 {
+  font:
+    650 clamp(30px, 3.6vw, 46px)/1.08 DM,
+    Hindi,
+    sans-serif;
+  letter-spacing: -0.055em;
+  margin: 0;
+}
+main.login .login-form {
+  gap: 18px;
+  padding: clamp(24px, 4vw, 52px);
+}
+.login-form p {
+  margin: 0;
+  line-height: 1.55;
+}
+.login-form .auth-links {
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 650;
+}
+.login-form .auth-code summary {
+  font-size: 14px;
+  font-weight: 500;
+}
+.login-form .auth-code {
+  order: 0;
+}
+.login-form .recovery {
+  border-block: 1px solid #dfe8e4;
+  padding-block: 15px;
+}
+.login .login-art figcaption strong {
+  font-family: DM, Hindi, sans-serif;
+  letter-spacing: -0.035em;
+}
+.login-greeting {
+  background: #063b32;
+  color: #fff;
+  box-shadow: 0 12px 38px #01201830;
+  align-items: flex-start;
+  position: fixed;
+  bottom: 26px;
+  inset-inline-end: 22px;
+  border-radius: 18px;
+  z-index: 65;
+  padding: 19px;
+  max-width: min(400px, 92vw);
+  gap: 15px;
+  overflow-wrap: anywhere;
+}
+.login-greeting small,
+.login-greeting a {
+  display: block;
+  margin-top: 5px;
+  color: #e1eee9;
+}
+.login-greeting a {
+  color: #a2ffd9;
+  font-size: 14px;
+}
+.login-greeting svg {
+  flex: none;
+}
+body[data-dark='yes'] :is(.community-foot, .info-banner, .login-greeting) {
+  filter: invert(1) hue-rotate(185deg);
+}
+[dir='rtl'] :is(.auth-tag, .info-banner h1, .login-form .auth-tag + h1, .info-banner small) {
+  letter-spacing: 0;
+  line-height: 1.6;
+}
+@media (max-width: 900px) {
+  .foot-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 30px;
+    padding: 36px 0;
+  }
+  .info-columns {
+    grid-template-columns: 1fr;
+  }
+  .login-greeting {
+    bottom: 88px;
+    inset-inline-end: 4vw;
+  }
+}
+@media (max-width: 600px) {
+  .foot-intro,
+  .foot-contact {
+    grid-column: 1/-1;
+  }
+  .foot-grid {
+    gap: 26px 15px;
+  }
+  .foot-policy {
+    gap: 5px 16px;
+  }
+  .community-foot a:not(.brand),
+  .community-foot button {
+    font-size: 14px;
+    min-height: 39px;
+  }
+  .foot-policy button {
+    margin: 0;
+  }
+  .foot-credit {
+    display: grid;
+    gap: 4px;
+  }
+  .foot-intro p {
+    max-width: unset;
+  }
+  .info-banner {
+    background-size: cover;
+  }
+  main.login .login-form {
+    padding: 24px 19px;
+  }
+  .login .login-art {
+    display: block;
+    height: 142px;
+    margin: 0;
+  }
+  .login .login-art figcaption {
+    display: block;
+    padding: 35px 20px 16px;
+    font-size: 13px;
+  }
+  .login .login-art figcaption strong {
+    font-size: 20px;
+  }
+}
+@media print {
+  .community-foot,
+  .login-greeting {
+    display: none;
+  }
+}
