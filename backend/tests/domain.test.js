@@ -83,3 +83,36 @@ test('Razorpay setup identifies missing fields without exposing values', () => {
   assert.equal(razorReady(c), true)
   assert.deepEqual(missingRazorFields({ ...c, RAZORPAY_KEY_ID: 'invalid' }), ['RAZORPAY_KEY_ID'])
 })
+
+test('Batch dues keep separate receipts, refunds and zero-payment bills', async () => {
+  const { balances } = await import('../src/routes/community.js')
+  let calls = 0
+  const db = {
+    collection: () => ({
+      find: (query) => {
+        calls++
+        assert.equal(query.status, 'posted')
+        return {
+          toArray: async () => [
+            { dueId: 'a', type: 'income', paise: 900, id: '1' },
+            { dueId: 'b', type: 'income', paise: 600, id: '2' },
+            { dueId: 'a', type: 'expense', paise: 200, id: '3' },
+          ],
+        }
+      },
+    }),
+  }
+  const rows = await balances(
+    db,
+    ['a', 'b', 'c'].map((_id) => ({ _id, amount: 1000 }))
+  )
+  assert.deepEqual(
+    rows.map((r) => r.outstanding),
+    [300, 400, 1000]
+  )
+  assert.deepEqual(
+    rows.map((r) => r.receipts),
+    [['1', '3'], ['2'], []]
+  )
+  assert.equal(calls, 1)
+})

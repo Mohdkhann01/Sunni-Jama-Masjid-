@@ -1,4 +1,4 @@
-import { PrintCard } from '../Tools.jsx'
+import { PrintCard } from '@/components/PrintCard.jsx'
 import { useState } from 'react'
 import { Clock3, Download, IndianRupee, Package, Pencil, Plus, RefreshCw, RotateCcw } from 'lucide-react'
 import { api } from '@/api/client.js'
@@ -285,7 +285,7 @@ export function Rentals({ data, refresh }) {
                     {actions.assign}
                   </button>
                 )}
-                {l.outstanding > 0 && (
+                {!data.user.delegated && l.outstanding > 0 && (
                   <button className="btn primary compact" onClick={() => start('pay', i, l)}>
                     <IndianRupee />
                     {actions.pay}

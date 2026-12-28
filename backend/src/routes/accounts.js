@@ -23,6 +23,9 @@ export function accountRoutes(app, db, cfg) {
         'homeTitle',
         'homeSubtitle',
         'homeDescription',
+        'contactAddress',
+        'contactPhone',
+        'contactEmail',
         'Fajr',
         'Dhuhr',
         'Asr',
@@ -36,21 +39,31 @@ export function accountRoutes(app, db, cfg) {
       return res.json({ org: identity(s), user: null, content, homeTotals: all })
     }
     const result = await report(db, privateData || s.showMonths ? req.query : {}, s, privateData)
-    const options=structuredClone(purposes)
-    if(privateData){
-      const custom=await db.collection('registers').find({kind:'categories',deleted:false}).toArray()
-      for(const fund of Object.values(options)) for(const c of custom){
-        const choices=fund[c.direction.toLowerCase()]
-        if(!choices.includes(c.name))choices.push(c.name)
-      }
+    const options = structuredClone(purposes)
+    if (privateData) {
+      const custom = await db.collection('registers').find({ kind: 'categories', deleted: false }).toArray()
+      for (const fund of Object.values(options))
+        for (const c of custom) {
+          const choices = fund[c.direction.toLowerCase()]
+          if (!choices.includes(c.name)) choices.push(c.name)
+        }
     }
     res.json({
       org: identity(s),
       content: (await db.collection('community').findOne({ _id: 'guide' }))?.text || {},
-      formOptions: { modes, purposes: options },
-      user: { ...safeUser(req.user), rights:req.user.rights||[],position:req.user.position||"", fullName: req.user.fullName || '' },
+      formOptions: {
+        modes: req.user.role === 'admin' && !req.user.delegated ? modes : [],
+        purposes: options,
+      },
+      user: {
+        ...safeUser(req.user),
+        ...(req.user.delegated ? { delegated: true } : {}),
+        rights: req.user.rights || [],
+        position: req.user.position || '',
+        fullName: req.user.fullName || '',
+      },
       report: result,
-      ...(privateData
+      ...(privateData && !req.user.delegated
         ? { ...status(s), settings: s }
         : { donations: status(s).donations, test: status(s).test, showMonths: s.showMonths }),
     })

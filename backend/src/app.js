@@ -1,7 +1,7 @@
-import {outreach} from './services/outreach.js'
-import {books} from './services/books.js'
-import {registers} from './services/registers.js'
-import {access,privateAccess,delegated} from './services/access.js'
+import { outreach } from './services/outreach.js'
+import { books } from './services/books.js'
+import { registers } from './services/registers.js'
+import { access, privateAccess, delegated } from './services/access.js'
 import { confirmations } from './routes/confirmations.js'
 import { community } from './routes/community.js'
 import express from 'express'
@@ -27,22 +27,26 @@ export function createApp(db, cfg, fetcher = fetch) {
   app.post('/api/payments/webhook', express.raw({ type: 'application/json', limit: '256kb' }), pay.webhook)
 
   attachSession(app, db, cfg, http)
-  access(app,db)
+  access(app, db)
   authRoutes(app, db, http)
   app.use('/api', (req, res, next) => {
     if (
       req.user ||
-      ['/showcase','/verify', '/public', '/payments/verify', '/payments/receipt'].includes(req.path) ||
+      ['/showcase', '/verify', '/public', '/payments/verify', '/payments/receipt'].includes(req.path) ||
       req.path.startsWith('/copy/')
     )
       return next()
     res.status(401).json({ error: 'Please log in.' })
   })
-  privateAccess(app,db)
-  outreach(app,db)
-  books(app,db)
-  registers(app,db)
-  app.use('/api',delegated)
+  app.get('/api/session', (req, res) => res.json({ name: req.user._id }))
+  app.locals.reconcile = pay.reconcile
+  app.get('/api/payments/history', pay.history)
+  app.post('/api/payments/history', pay.history)
+  privateAccess(app, db)
+  outreach(app, db)
+  books(app, db)
+  registers(app, db)
+  app.use('/api', delegated)
   confirmations(app, db)
   community(app, db, cfg)
   accountRoutes(app, db, cfg)

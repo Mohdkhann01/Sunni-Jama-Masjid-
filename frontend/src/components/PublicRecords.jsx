@@ -7,9 +7,27 @@ import { CSVButton } from '@/components/ReportTools.jsx'
 function RecordTable({ title, headers, rows, data, range, fund, kind }) {
   const [search, find] = useState(''),
     [page, go] = useState(1)
+  const [sort, order] = useState({ i: -1, d: 1 })
+  const comparable = (v) => {
+    const s = String(v)
+    if (s.includes('₹')) return Number(s.replace(/[^0-9.-]/g, ''))
+    if (/^\d{1,2} [A-Za-z]{3} \d{4}/.test(s)) return Date.parse(s)
+    return s
+  }
   const listed = rows.filter((r) =>
     r.slice(0, headers.length).join(' ').toLowerCase().includes(search.toLowerCase())
   )
+  if (sort.i >= 0)
+    listed.sort((a, b) => {
+      const x = comparable(a[sort.i]),
+        y = comparable(b[sort.i])
+      return (
+        sort.d *
+        (typeof x === 'number' && typeof y === 'number'
+          ? x - y
+          : String(x).localeCompare(String(y), undefined, { numeric: true }))
+      )
+    })
   const n = Math.max(1, Math.ceil(listed.length / 12)),
     current = Math.min(n, page)
   return (
@@ -37,8 +55,18 @@ function RecordTable({ title, headers, rows, data, range, fund, kind }) {
           <table>
             <thead>
               <tr>
-                {headers.map((k) => (
-                  <th key={k}>{k}</th>
+                {headers.map((k, i) => (
+                  <th key={k}>
+                    <button
+                      className="link"
+                      onClick={() => {
+                        order({ i, d: sort.i === i ? -sort.d : 1 })
+                        go(1)
+                      }}
+                    >
+                      {k} {sort.i === i ? (sort.d === 1 ? '↑' : '↓') : '↕'}
+                    </button>
+                  </th>
                 ))}
                 {listed.some((r) => r[headers.length]) && <th>{t('Payment', 'भुगतान')}</th>}
               </tr>

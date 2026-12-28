@@ -51,6 +51,7 @@ export function Verify() {
           {t('Receipt or voucher ID', 'रसीद या वाउचर आईडी')}
           <input
             required
+            disabled={busy}
             maxLength="40"
             autoComplete="off"
             spellCheck="false"
@@ -64,7 +65,7 @@ export function Verify() {
         </label>
         <button className="btn primary" disabled={busy}>
           <Search />
-          {t('Check record', 'रिकॉर्ड जाँचें')}
+          {busy ? t('Checking…', 'जाँच जारी है…') : t('Check record', 'रिकॉर्ड जाँचें')}
         </button>
         <Notice error>{error}</Notice>
         {result && (

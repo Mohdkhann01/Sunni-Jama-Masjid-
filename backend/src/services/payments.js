@@ -1,4 +1,4 @@
-import {campaign} from './registers.js'
+import { campaign } from './registers.js'
 import { check, identity, localTime, parseEntry } from '../domain/accounts.js'
 import { equal, hmac, random } from '../utils/auth.js'
 import { limit } from '../middleware/rateLimit.js'
@@ -101,10 +101,13 @@ export function payments(db, cfg, fetcher = fetch) {
     const s = await settings(db)
     check(s.takeDonations, 'Online donations are paused.', 403)
     const input = parseEntry(req.body, true)
-    if(req.body.campaign){
-     check(!req.body.dueId&&!req.body.rentalId)
-     Object.assign(input,await campaign(db,req.body.campaign,input.fund))
-     check((await db.collection('registers').findOne({_id:input.campaign})).end>=localTime().slice(0,10),'Campaign closed.')
+    if (req.body.campaign) {
+      check(!req.body.dueId && !req.body.rentalId)
+      Object.assign(input, await campaign(db, req.body.campaign, input.fund))
+      check(
+        (await db.collection('registers').findOne({ _id: input.campaign })).end >= localTime().slice(0, 10),
+        'Campaign closed.'
+      )
     }
     const rid = req.body.rentalId
     let house
@@ -212,6 +215,157 @@ export function payments(db, cfg, fetcher = fetch) {
     const doc = await record(o, p)
     res.json(receiptFields(doc))
   }
+  async function refund(r, timestamp) {
+    check(
+      validId(r?.id, 'rfnd') &&
+        validId(r.payment_id, 'pay') &&
+        r.status === 'processed' &&
+        r.currency === 'INR' &&
+        Number.isSafeInteger(r.amount) &&
+        r.amount > 0
+    )
+    let original = await entries.findOne({ paymentId: r.payment_id })
+    if (!original) {
+      const payment = await remote('payments/' + r.payment_id)
+      check(payment.id === r.payment_id && validId(payment.order_id, 'order'))
+      const order = await orders.findOne({ _id: payment.order_id })
+      if (!order) return
+      original = await record(order, payment)
+    }
+    check(r.amount <= original.paise)
+    await postEntry(
+      db,
+      {
+        fund: original.fund,
+        type: 'expense',
+        party: original.party,
+        anonymous: !!original.anonymous,
+        phone: '',
+        consent: false,
+        mode: 'Razorpay',
+        ref: r.id,
+        purpose: 'Refund for ' + original.id,
+        when: localTime((r.created_at || timestamp) * 1000 || Date.now()),
+        paise: r.amount,
+        note: 'Processed refund',
+      },
+      'refund:' + r.id,
+      'Razorpay',
+      original.org,
+      {
+        originalId: original.id,
+        ...(original.campaign ? { campaign: original.campaign } : {}),
+        ...(original.dueId ? { dueId: original.dueId } : {}),
+        test,
+        ...(original.rentalId ? { rentalId: original.rentalId, itemId: original.itemId } : {}),
+      }
+    )
+  }
+  async function sync(order) {
+    check(validId(order._id, 'order'))
+    const list = await remote('orders/' + order._id + '/payments')
+    check(Array.isArray(list.items), 'Unexpected payment response.', 502)
+    const captured = list.items.filter(
+      (x) => x.captured === true && ['captured', 'refunded'].includes(x.status)
+    )
+    check(captured.length <= 1, 'Multiple captures need manual review.', 409)
+    const p = captured[0]
+    const existing = await entries.findOne({ orderId: order._id })
+    check(!existing || p?.id === existing.paymentId, 'Receipt and provider disagree.', 409)
+    let state = list.items.length && list.items.every((x) => x.status === 'failed') ? 'Failed' : 'Pending'
+    if (p) {
+      const doc = await record(order, p)
+      state = 'Paid'
+      if (p.amount_refunded > 0 || p.status === 'refunded') {
+        const refunds = await remote('payments/' + p.id + '/refunds?count=100')
+        check(Array.isArray(refunds.items), 'Unexpected refund response.', 502)
+        for (const r of refunds.items) {
+          check(r.payment_id === p.id)
+          if (r.status === 'processed') await refund(r)
+        }
+        const paidBack = (await entries.find({ originalId: doc.id, status: 'posted' }).toArray()).reduce(
+          (n, e) => n + e.paise,
+          0
+        )
+        check(paidBack === p.amount_refunded && paidBack <= doc.paise, 'Refund totals need review.', 409)
+        state = paidBack === doc.paise ? 'Refunded' : 'Partially refunded'
+      }
+    }
+    await orders.updateOne(
+      { _id: order._id },
+      { $set: { state, checkedAt: new Date() }, $unset: { needsReview: '' } }
+    )
+  }
+  async function reconcile() {
+    if (!enabled) return
+    const now = Date.now()
+    const cursor = orders
+      .find({
+        createdAt: { $gte: new Date(now - 30 * 86400000) },
+        $or: [
+          { checkedAt: { $exists: false } },
+          { checkedAt: { $lte: new Date(now - 86400000) } },
+          { needsReview: true },
+        ],
+      })
+      .sort({ checkedAt: 1 })
+      .limit(100)
+    for await (const order of cursor) {
+      try {
+        await sync(order)
+      } catch {
+        await orders.updateOne({ _id: order._id }, { $set: { needsReview: true, checkedAt: new Date() } })
+      }
+    }
+  }
+  async function history(req, res) {
+    const mine = { payer: req.user._id }
+    const rows = await orders.find(mine).sort({ createdAt: -1 }).limit(30).toArray()
+    if (enabled && req.method === 'POST') {
+      await limit(db, 'sync', req.user._id, 15)
+      for (const o of rows.filter((x) => !x.paymentId && Date.now() - x.createdAt < 86400000).slice(0, 3)) {
+        try {
+          await sync(o)
+        } catch {
+          await orders.updateOne({ _id: o._id }, { $set: { needsReview: true } })
+        }
+      }
+    }
+    const current =
+      req.method === 'GET' ? rows : await orders.find(mine).sort({ createdAt: -1 }).limit(30).toArray()
+    if (!current.length) return res.json([])
+    const receipts = await entries
+      .find({ orderId: { $in: current.map((o) => o._id) }, payer: req.user._id })
+      .toArray()
+    const refunds = await entries
+      .find({ originalId: { $in: receipts.map((r) => r.id) }, status: 'posted' })
+      .toArray()
+    res.json(
+      current.map((o) => {
+        const r = receipts.find((x) => x.orderId === o._id)
+        const returned = r ? refunds.filter((x) => x.originalId === r.id).reduce((n, x) => n + x.paise, 0) : 0
+        const state = r
+          ? returned >= r.paise
+            ? 'Refunded'
+            : returned
+              ? 'Partially refunded'
+              : 'Paid'
+          : o.state === 'Failed'
+            ? 'Failed'
+            : 'Pending'
+        return {
+          order: o._id,
+          amount: o.input.paise,
+          created: o.createdAt,
+          fund: o.input.fund,
+          state,
+          receipt: r?.id,
+          returned,
+          review: o.needsReview || false,
+        }
+      })
+    )
+  }
   async function webhook(req, res) {
     requireRazor()
     check(
@@ -228,49 +382,7 @@ export function payments(db, cfg, fetcher = fetch) {
     }
     if (event.event === 'refund.processed') {
       const r = event.payload?.refund?.entity
-      check(
-        validId(r?.id, 'rfnd') &&
-          validId(r.payment_id, 'pay') &&
-          r.status === 'processed' &&
-          r.currency === 'INR' &&
-          Number.isSafeInteger(r.amount) &&
-          r.amount > 0
-      )
-      let original = await entries.findOne({ paymentId: r.payment_id })
-      if (!original) {
-        const payment = await remote('payments/' + r.payment_id)
-        check(payment.id === r.payment_id && validId(payment.order_id, 'order'))
-        const order = await orders.findOne({ _id: payment.order_id })
-        if (!order) return res.sendStatus(204)
-        original = await record(order, payment)
-      }
-      check(r.amount <= original.paise)
-      await postEntry(
-        db,
-        {
-          fund: original.fund,
-          type: 'expense',
-          party: original.party,
-          anonymous: !!original.anonymous,
-          phone: '',
-          consent: false,
-          mode: 'Razorpay',
-          ref: r.id,
-          purpose: 'Refund for ' + original.id,
-          when: localTime((r.created_at || event.created_at) * 1000 || Date.now()),
-          paise: r.amount,
-          note: 'Processed refund',
-        },
-        'refund:' + r.id,
-        'Razorpay',
-        original.org,
-        {
-          originalId: original.id,...(original.campaign?{campaign:original.campaign}:{}),
-          ...(original.dueId ? { dueId: original.dueId } : {}),
-          test,
-          ...(original.rentalId ? { rentalId: original.rentalId, itemId: original.itemId } : {}),
-        }
-      )
+      await refund(r, event.created_at)
     }
     res.sendStatus(204)
   }
@@ -283,5 +395,5 @@ export function payments(db, cfg, fetcher = fetch) {
     req.receipt = await entries.findOne({ orderId: id })
     next()
   }
-  return { create, verify, webhook, receipt }
+  return { create, verify, webhook, receipt, reconcile, history }
 }

@@ -60,6 +60,8 @@ test(
         assert.equal(input.amount, 20125)
         return Response.json({ id: payment.order_id, amount: input.amount, currency: 'INR' })
       }
+      if (url.endsWith('/orders/' + payment.order_id + '/payments'))
+        return Response.json({ items: [remotePayment] })
       if (url.endsWith('payments/' + payment.id)) return Response.json(remotePayment)
       if (url.endsWith('/media')) {
         assert.equal(opts.body.get('file').type, 'application/pdf')
@@ -85,7 +87,15 @@ test(
         .post('/api/' + path)
         .set('Origin', origin)
         .set('X-SJM', '1')
-        .send(body)
+        .send(
+          agent === admin &&
+            (/^(settings|users|entries\/.+\/void|confirmations\/.+)$/.test(path) ||
+              ['archive', 'restore', 'cancel'].includes(body?.action) ||
+              body?.kind === 'gateway' ||
+              (path === 'aid' && body.action === 'pay'))
+            ? { ...body, _confirm: login.password }
+            : body
+        )
     const get = (agent, path) => agent.get('/api/' + path)
     const pub = async (q = '') => (await get(admin, 'public' + q).expect(200)).body
     const example = {
@@ -113,6 +123,20 @@ test(
       assert.match(result.headers['set-cookie'][0], /HttpOnly; SameSite=Strict/)
       assert.deepEqual((await pub()).report.all, { income: 0, expense: 0, balance: 0 })
     })
+    await t.test('Privileged inactivity, private headers and input validation', async () => {
+      const other = request.agent(app)
+      await post(other, 'login', login).expect(200)
+      const session = await db.collection('sessions').findOne({ name: login.name }, { sort: { created: -1 } })
+      const response = await get(other, 'staff').expect(200)
+      assert.match(response.headers['cache-control'], /no-store/)
+      assert.match(response.headers['content-security-policy'], /frame-ancestors 'none'/)
+      await post(other, 'entries', { ...example, detail: { $bad: 1 } }).expect(400)
+      await db
+        .collection('sessions')
+        .updateOne({ _id: session._id }, { $set: { lastActive: new Date(Date.now() - 31 * 60000) } })
+      await get(other, 'staff').expect('X-SJM-Session', 'expired').expect(401)
+      await get(admin, 'staff').expect(200)
+    })
     await t.test('Viewer permissions and revocation', async () => {
       await post(admin, 'users', viewer).expect(200)
       await post(op, 'login', viewer).expect(200)
@@ -126,6 +150,14 @@ test(
       await post(op, 'entries/test/void', { reason: 'Test' }).expect(403)
       await post(admin, 'users', { name: viewer.name, active: false }).expect(200)
       await get(op, 'staff').expect(401)
+    })
+    await t.test('Public contact details are editable and validated', async () => {
+      await post(admin, 'community', { action: 'content', contactAddress: 'Test address', contactPhone: '+91 9876543210', contactEmail: 'committee@example.com' }).expect(200)
+      const publicData = (await get(anon, 'public').expect(200)).body
+      assert.equal(publicData.content.contactAddress, 'Test address')
+      assert.equal(publicData.content.contactEmail, 'committee@example.com')
+      await post(admin, 'community', { action: 'content', contactEmail: 'invalid' }).expect(400)
+      await post(admin, 'community', { action: 'content', contactAddress: '', contactPhone: '', contactEmail: '' }).expect(200)
     })
     await t.test('All four ledgers and idempotency under repeated requests', async () => {
       const results = await Promise.all([post(admin, 'entries', example), post(admin, 'entries', example)])
@@ -219,14 +251,24 @@ test(
       await post(anon, 'payments/verify', { ...callback, token: random() }).expect(403)
       remotePayment = { ...payment, status: 'authorized', captured: false }
       await post(anon, 'payments/verify', callback).expect(409)
+      assert.equal(await db.collection('entries').countDocuments({ orderId: o.orderId }), 0)
       remotePayment = { ...payment, amount: 100 }
       await post(anon, 'payments/verify', callback).expect(409)
+      remotePayment = { ...payment, status: 'failed', captured: false }
+      assert.equal((await post(admin, 'payments/history', {}).expect(200)).body[0].state, 'Failed')
       remotePayment = payment
       const before = (await pub()).report.all.income
       const event = { event: 'payment.captured', payload: { payment: { entity: payment } } }
       await webhook(event, random()).expect(403)
+      assert.equal((await post(admin, 'payments/history', {}).expect(200)).body[0].state, 'Paid')
+      assert.equal((await get(admin, 'payments/history').expect(200)).body[0].state, 'Paid')
+      await get(anon, 'payments/history').expect(401)
       await webhook(event).expect(204)
+      const auto = await db.collection('entries').findOne({ orderId: o.orderId })
+      assert.ok(auto.id && auto.mode === 'Razorpay')
+      await get(anon, 'copy/' + auto.id + '/pdf').expect(200)
       await webhook(event).expect(204)
+      assert.equal(await db.collection('entries').countDocuments({ orderId: o.orderId }), 1)
       const result = await post(anon, 'payments/verify', callback).expect(200)
       captured = result.body.id
       assert.equal(result.body.phone, undefined)
@@ -616,68 +658,58 @@ test(
       await post(admin, 'entries', { ...data, member: 'second-member' }).expect(409)
       assert.equal((await get(op, 'community')).body.mine.filter((e) => e.id === row.id).length, 1)
     })
-    await t.test(
-      'Donation stays pending until admin checks it, rejection and duplicate approval are safe',
-      async () => {
-        const before = (await pub()).report.masjid.income
-        const b = {
-          ...example,
-          amount: '8',
-          kind: 'Donation',
+    await t.test('Only admin can log manual payments. Older claims remain reviewable.', async () => {
+      for (const kind of ['Donation', 'House', 'Rent']) {
+        await post(op, 'confirmations', { ...example, kind }).expect(403)
+      }
+      await get(op, 'methods').expect(403)
+      await post(admin, 'record', {
+        kind: 'gateway',
+        values: { upiId: 'committee@bank', cash: 'On', upi: 'On', bank: 'On', cheque: 'On', other: 'On' },
+      }).expect(200)
+      assert.match((await get(admin, 'methods').expect(200)).body.qr, /^data:image/)
+      const manual = {
+        ...example,
+        mode: 'QR code',
+        requestId: randomUUID(),
+        ref: 'QA-QR-001',
+        member: viewer.name,
+      }
+      await post(op, 'entries', manual).expect(403)
+      await post(admin, 'entries', { ...manual, ref: '' }).expect(400)
+      const { id } = (await post(admin, 'entries', manual).expect(201)).body
+      assert.equal((await post(admin, 'entries', manual).expect(200)).body.id, id)
+      await get(op, 'copy/' + id + '/pdf').expect(200)
+      await post(admin, 'entries', {
+        ...manual,
+        ref: 'qa qr 001',
+        mode: 'UPI',
+        requestId: randomUUID(),
+      }).expect(409)
+      await admin.post('/api/settings').set('Origin', origin).set('X-SJM', '1').send(defaults).expect(403)
+      await get(admin, 'today').expect(200)
+      const old = randomUUID()
+      await db.collection('confirmations').insertOne({
+        _id: old,
+        kind: 'Donation',
+        payer: viewer.name,
+        state: 'pending',
+        slot: old,
+        created: new Date(),
+        input: {
+          fund: 'masjid',
+          mode: 'Cash',
+          type: 'income',
           purpose: 'Donation',
-          mode: 'UPI',
-          ref: 'UTR2345',
-        }
-        const row = (await post(op, 'confirmations', b).expect(201)).body
-        assert.equal(row.receipt, undefined)
-        await post(op, 'confirmations', b).expect(409)
-        assert.equal((await pub()).report.masjid.income, before)
-        const path = 'confirmations/' + row.id
-        await post(op, path, { decision: 'confirm' }).expect(403)
-        await post(admin, path, { decision: 'reject', reason: 'Not received' }).expect(200)
-        assert.equal((await pub()).report.masjid.income, before)
-        const retry = (await post(op, 'confirmations', b).expect(201)).body
-        const answers = await Promise.all(
-          [1, 2].map(() => post(admin, 'confirmations/' + retry.id, { decision: 'confirm' }))
-        )
-        assert.deepEqual(answers.map((x) => x.status).sort(), [200, 409])
-        assert.equal((await pub()).report.masjid.income, before + 800)
-        const confirmed = (await get(op, 'confirmations')).body.find((x) => x.id === retry.id)
-        assert.ok(confirmed.receipt)
-        await get(op, 'copy/' + confirmed.receipt + '/pdf').expect(200)
-        await post(op, 'confirmations', b).expect(409)
-      }
-    )
-    await t.test(
-      'Cash house and bank rent confirmations reduce only the right outstanding balance',
-      async () => {
-        const view = (await get(op, 'community')).body
-        const h = view.bills.find((b) => b.outstanding > 0),
-          l = view.rentals.find((b) => b.outstanding > 0)
-        assert.ok(h && l)
-        const cash = { ...example, kind: 'House', fund: h.fund, dueId: h._id, amount: '8' }
-        await post(op, 'confirmations', { ...cash, amount: '999999' }).expect(409)
-        const r = (await post(op, 'confirmations', cash).expect(201)).body
-        assert.ok((await get(op, 'community')).body.bills.find((x) => x._id === h._id).awaiting)
-        await post(admin, 'community', { ...cash, action: 'collect', id: h._id }).expect(409)
-        const rent = (
-          await post(op, 'confirmations', {
-            ...example,
-            kind: 'Rent',
-            rentalId: l.id,
-            fund: l.fund,
-            mode: 'Bank transfer',
-            ref: 'B1234',
-            amount: '1',
-          }).expect(201)
-        ).body
-        await post(admin, 'confirmations/' + r.id, { decision: 'confirm' }).expect(200)
-        await post(admin, 'confirmations/' + rent.id, { decision: 'confirm' }).expect(200)
-        const after = (await get(op, 'community')).body
-        assert.equal(after.bills.find((b) => b._id === h._id).outstanding, h.outstanding - 800)
-        assert.equal(after.rentals.find((b) => b.id === l.id).outstanding, l.outstanding - 100)
-      }
-    )
+          party: 'Earlier payment',
+          paise: 900,
+          phone: '9000000000',
+        },
+      })
+      await post(op, 'confirmations/' + old, { decision: 'confirm' }).expect(403)
+      await post(admin, 'confirmations/' + old, { decision: 'confirm' }).expect(200)
+      await post(admin, 'confirmations/' + old, { decision: 'confirm' }).expect(409)
+    })
     await t.test('School access, fee posting, archive, receipt and workbook', async () => {
       const student = {
         kind: 'students',
@@ -775,19 +807,21 @@ test(
     await t.test('Collector assignments, cash replay and independent handover', async () => {
       await get(op, 'field').expect(403)
       const creds = { name: 'field-qa', password: random(20) }
-      await db
-        .collection('users')
-        .insertOne({
-          _id: creds.name,
-          role: 'viewer',
-          rights: ['collect'],
-          active: true,
-          ...(await credentials(creds.password)),
-        })
+      await db.collection('users').insertOne({
+        _id: creds.name,
+        role: 'viewer',
+        rights: ['collect', 'ledger', 'houses', 'rentals', 'review'],
+        active: true,
+        ...(await credentials(creds.password)),
+      })
       const c = request.agent(app)
       await db.collection('limits').deleteMany({})
       await post(c, 'login', creds).expect(200)
-      await get(c, 'staff').expect(403)
+      await get(c, 'staff').expect(200)
+      await post(c, 'entries', example).expect(403)
+      await post(c, 'community', { action: 'collect' }).expect(403)
+      await post(c, 'rentals', { action: 'pay' }).expect(403)
+      await post(c, 'confirmations/old', { decision: 'confirm' }).expect(403)
       await post(admin, 'community', {
         action: 'bill',
         amount: '250',
@@ -804,12 +838,23 @@ test(
         /^data:image/
       )
       assert.equal((await get(c, 'field')).body.houses.length, 1)
+      const ownHouse = (await get(op, 'community')).body.houses[0]
+      assert.ok(ownHouse && !('collector' in ownHouse) && !('qr' in ownHouse))
+      const pending = await db
+        .collection('confirmations')
+        .insertOne({ dueId: bill._id, slot: 'pending-field-test', state: 'pending', payer: viewer.name })
+      assert.ok((await get(c, 'field')).body.bills.find((x) => x.id === bill._id).awaiting)
+      await post(admin, 'field', cash).expect(409)
+      await db.collection('confirmations').deleteOne({ _id: pending.insertedId })
       const before = (await pub()).report.masjid.income
-      const { receipt: id } = (await post(c, 'field', cash).expect(200)).body
-      assert.equal((await post(c, 'field', cash)).body.receipt, id)
-      await post(c, 'field', { action: 'submit', id }).expect(200)
+      await post(c, 'field', cash).expect(403)
+      const { receipt: id } = (await post(admin, 'field', cash).expect(200)).body
+      assert.equal((await post(admin, 'field', cash)).body.receipt, id)
+      await post(admin, 'field', { action: 'submit', id }).expect(200)
       await post(c, 'field', { action: 'accept', id }).expect(403)
-      await post(admin, 'field', { action: 'accept', id }).expect(200)
+      await post(admin, 'field', { action: 'accept', id }).expect(409)
+      await db.collection('users').updateOne({ _id: creds.name }, { $addToSet: { rights: 'handover' } })
+      await post(c, 'field', { action: 'accept', id }).expect(200)
       await post(admin, 'field', { action: 'accept', id }).expect(409)
       assert.equal((await pub()).report.masjid.income - before, 7500)
     })

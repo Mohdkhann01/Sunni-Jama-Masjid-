@@ -1,3 +1,4 @@
+import { PrintCard } from '@/components/PrintCard.jsx'
 import { Field as Collections, Welfare, Assistant } from './Outreach.jsx'
 import { useState } from 'react'
 import { useData } from '@/hooks/useData.js'
@@ -10,16 +11,6 @@ import { Books } from './Books.jsx'
 const tab = new URLSearchParams(location.search).get('tab') || 'inbox'
 const nice = (s) => s.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())
 const form = (x) => Object.fromEntries(new FormData(x))
-export function PrintCard({ children, close, title }) {
-  return (
-    <Modal close={close} title={title}>
-      <article className="paper">{children}</article>
-      <button className="btn primary" onClick={() => window.print()}>
-        Print / Save PDF
-      </button>
-    </Modal>
-  )
-}
 function Field({ f, row, d }) {
   const { key, type, required } = f
   const choices =
@@ -80,7 +71,9 @@ function Child({ child, rows, org }) {
   const summary = (
     <>
       <h2>{org.madrasa}</h2>
-      {child.photo && <img src={child.photo} className="vphoto" alt="Student" />}
+      {child.photo && (
+        <img loading="lazy" decoding="async" src={child.photo} className="vphoto" alt="Student" />
+      )}
       <h3>{child.name}</h3>
       <p>
         {child.admission} · Class {child.className}
@@ -141,6 +134,11 @@ function Register({ d, org, refresh }) {
         (v) => typeof v === 'string' && !v.startsWith('data:') && v.toLowerCase().includes(q.toLowerCase())
       )
   )
+  const [offset, go] = useState(0),
+    [by, sort] = useState('')
+  const current = Math.min(offset, Math.max(0, Math.ceil(rows.length / 12) - 1))
+  if (by)
+    rows.sort((a, b) => String(a[by] ?? '').localeCompare(String(b[by] ?? ''), undefined, { numeric: true }))
   const payable = ['fees', 'bills', 'payroll', 'refunds', 'collections'].includes(tab)
   async function run(row, action, values = {}) {
     if (busy) return
@@ -191,9 +189,50 @@ function Register({ d, org, refresh }) {
           aria-label="Search register"
           placeholder="Search records"
           value={q}
-          onChange={(e) => search(e.target.value)}
+          onChange={(e) => {
+            search(e.target.value)
+            go(0)
+          }}
         />
-        <button className="link" onClick={() => toggle(!trash)}>
+        <select
+          aria-label={t('Sort', 'क्रम')}
+          value={by}
+          onChange={(e) => {
+            sort(e.target.value)
+            go(0)
+          }}
+        >
+          <option value="">{t('Sort', 'क्रम')}</option>
+          {spec.fields
+            .filter((f) => f.type !== 'photo')
+            .map((f) => (
+              <option key={f.key} value={f.key}>
+                {nice(f.key)}
+              </option>
+            ))}
+        </select>
+        {rows.length > 12 && (
+          <>
+            <button className="btn outline" disabled={!current} onClick={() => go(current - 1)}>
+              ←
+            </button>
+            {current + 1}/{Math.ceil(rows.length / 12)}
+            <button
+              className="btn outline"
+              disabled={(current + 1) * 12 >= rows.length}
+              onClick={() => go(current + 1)}
+            >
+              →
+            </button>
+          </>
+        )}
+        <button
+          className="link"
+          onClick={() => {
+            toggle(!trash)
+            go(0)
+          }}
+        >
           {trash ? 'Active records' : 'Archived records'}
         </button>
       </div>
@@ -212,7 +251,7 @@ function Register({ d, org, refresh }) {
       )}
       {!edit && <Notice error>{error}</Notice>}
       {!rows.length && <p>No matching records.</p>}
-      {rows.map((r) => (
+      {rows.slice(current * 12, current * 12 + 12).map((r) => (
         <article className="panel stack-sm" key={r._id}>
           <div className="vfields">
             {spec.fields
@@ -221,7 +260,7 @@ function Register({ d, org, refresh }) {
                 <div key={f.key}>
                   <small>{nice(f.key)}</small>
                   {f.type === 'image' ? (
-                    <img src={r[f.key]} alt={f.key} className="vphoto" />
+                    <img loading="lazy" decoding="async" src={r[f.key]} alt={f.key} className="vphoto" />
                   ) : (
                     <strong>
                       {f.type === 'money' ? '₹' : ''}
@@ -277,7 +316,7 @@ function Register({ d, org, refresh }) {
                 <label>
                   Method
                   <select name="mode">
-                    {['Cash', 'UPI', 'Bank transfer', 'Cheque', 'Other'].map((k) => (
+                    {['Cash', 'UPI', 'QR code', 'Bank transfer', 'Cheque', 'Other'].map((k) => (
                       <option key={k}>{k}</option>
                     ))}
                   </select>
@@ -385,6 +424,19 @@ export function Tools({ data }) {
   ]
   return (
     <main className="wrap vtools">
+      <label className="workspace-switch">
+        Workspace
+        <select
+          value={tab}
+          onChange={(e) => location.assign('/tools.html?tab=' + encodeURIComponent(e.target.value))}
+        >
+          {links.map(([k, title]) => (
+            <option key={k} value={k}>
+              {title}
+            </option>
+          ))}
+        </select>
+      </label>
       <aside>
         <strong>{data.user.position || data.user.role} · Workspace</strong>
         {links.map(([k, title]) => (

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import QRCode from 'qrcode'
 import { can } from './access.js'
-import { balance, reserve, release } from '../routes/community.js'
+import { balances, reserve, release } from '../routes/community.js'
 import { check, clean, parseEntry, amountPaise, localTime, identity } from '../domain/accounts.js'
 import { settings } from '../db/connection.js'
 import { postEntry } from '../db/ledger.js'
@@ -65,7 +65,15 @@ export function outreach(app, db) {
           )
           .toArray()
       : []
-    res.json({ staff, pools, causes, cases, registry, accounts: staff ? await accounts(entries) : [] })
+    res.json({
+      canPay: u.role === 'admin',
+      staff,
+      pools,
+      causes,
+      cases,
+      registry,
+      accounts: staff ? await accounts(entries) : [],
+    })
   })
   app.post('/api/aid', async (req, res) => {
     const u = req.user,
@@ -118,6 +126,7 @@ export function outreach(app, db) {
       check(result.modifiedCount, 'Already reviewed.', 409)
       return res.json({ ok: true })
     }
+    permit(u.role === 'admin')
     check(b.action === 'pay' && row.state === 'Approved', 'Approve the request first.', 409)
     const locks = db.collection('aidLocks'),
       key = row.fund + row.pool,
@@ -174,13 +183,23 @@ export function outreach(app, db) {
     const collectors = admin
       ? await users.find({ active: true, rights: 'collect' }, { projection: { fullName: 1 } }).toArray()
       : []
-    const bills = []
-    for (const h of list) {
-      for (const d of await dues.find({ owner: h.owner }).sort({ month: 1 }).toArray()) {
-        const { outstanding } = await balance(db, d)
-        bills.push({ id: d._id, owner: d.owner, month: d.month, fund: d.fund, outstanding })
-      }
-    }
+    const assigned = await dues
+      .find({ owner: { $in: list.map((h) => h.owner) } })
+      .sort({ month: 1 })
+      .toArray()
+    const pending = new Set(
+      await db
+        .collection('confirmations')
+        .distinct('dueId', { dueId: { $in: assigned.map((x) => x._id) }, slot: { $exists: true } })
+    )
+    const bills = (await balances(db, assigned)).map(({ _id: id, owner, month, fund, outstanding }) => ({
+      id,
+      owner,
+      month,
+      fund,
+      outstanding,
+      awaiting: pending.has(id),
+    }))
     const cash = await entries
       .find(
         { fieldCash: true, status: 'posted', ...(manager ? {} : { by: u._id }) },
@@ -247,7 +266,7 @@ export function outreach(app, db) {
       check(r.modifiedCount, 'Check status. A different person must confirm.', 409)
       return res.json({ ok: true })
     }
-    permit(can(u, 'collect') && b.action === 'cash')
+    permit(admin && b.action === 'cash')
     const request = required(b.requestId, 36)
     check(/^[a-f0-9-]{36}$/i.test(request))
     const id = required(b.id, 99),
@@ -258,7 +277,7 @@ export function outreach(app, db) {
       return res.json({ receipt: prior.id })
     }
     const d = await dues.findOne({ _id: id })
-    permit(d && (await houses.findOne({ _id: d.owner, active: true, collector: u._id })))
+    permit(d && (await houses.findOne({ _id: d.owner, active: true })))
     check(
       !(await db.collection('confirmations').findOne({ dueId: id, slot: { $exists: true } })),
       'Manual approval pending.',

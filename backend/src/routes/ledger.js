@@ -1,4 +1,4 @@
-import {campaign} from '../services/registers.js'
+import { campaign } from '../services/registers.js'
 import { check, clean, identity, parseEntry } from '../domain/accounts.js'
 import { settings } from '../db/connection.js'
 import { entryView, filters, postEntry } from '../db/ledger.js'
@@ -20,16 +20,25 @@ export function ledgerRoutes(app, db, cfg, fetcher) {
     const query = filters(req.query),
       page = Number(req.query.page || 1)
     check(Number.isInteger(page) && page > 0 && page <= 100000)
+    const sort = ['when', 'party', 'paise', 'purpose', 'mode', 'id'].includes(req.query.sort)
+      ? req.query.sort
+      : 'when'
+    const dir = req.query.dir === 'asc' ? 1 : -1
     const [rows, count] = await Promise.all([
       entries
         .find(query)
-        .sort({ when: -1, _id: -1 })
+        .sort({ [sort]: dir, _id: dir })
         .skip((page - 1) * 15)
         .limit(15)
         .toArray(),
       entries.countDocuments(query),
     ])
-    res.json({ items: rows.map(entryView), count })
+    res.json({
+      items: rows.map((e) =>
+        req.user.delegated ? { ...entryView(e), phone: '', ref: '', note: '', consent: false } : entryView(e)
+      ),
+      count,
+    })
   })
   app.get('/api/export', requireAdmin, async (req, res) => {
     const query = filters(req.query)
@@ -63,7 +72,7 @@ export function ledgerRoutes(app, db, cfg, fetcher) {
   app.post('/api/entries', requireAdmin, async (req, res) => {
     await limit(db, 'entries', req.user._id, 200)
     const input = parseEntry(req.body)
-    Object.assign(input,await campaign(db,req.body.campaign,input.fund))
+    Object.assign(input, await campaign(db, req.body.campaign, input.fund))
     const member = clean(req.body.member, 40)
     if (member)
       check(
@@ -88,7 +97,14 @@ export function ledgerRoutes(app, db, cfg, fetcher) {
     const reason = clean(req.body.reason, 200, true, 'Reason')
     check(validId(req.params.id) && reason.length >= 4, 'Please explain the correction.')
     const doc = await entries.findOneAndUpdate(
-      { id: req.params.id, status: 'posted', registerId:{$exists:false}, fieldCash:{$exists:false},aidPayment:{$exists:false}, mode: { $ne: 'Razorpay' } },
+      {
+        id: req.params.id,
+        status: 'posted',
+        registerId: { $exists: false },
+        fieldCash: { $exists: false },
+        aidPayment: { $exists: false },
+        mode: { $ne: 'Razorpay' },
+      },
       { $set: { status: 'void', voidReason: reason, voidBy: req.user._id, voidAt: new Date() } },
       { returnDocument: 'after' }
     )

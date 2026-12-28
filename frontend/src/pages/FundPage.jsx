@@ -11,6 +11,17 @@ import { PublicRecords } from '@/components/PublicRecords.jsx'
 
 function Monthly({ data, fund = 'all', reportPage = false, range = {} }) {
   const months = data.report.months.filter((m) => m[fund] && Object.values(m[fund]).some((n) => n !== 0))
+  const [term, find] = useState(''),
+    [n, go] = useState(0),
+    [sort, order] = useState({ key: 'month', d: -1 })
+  const matches = months
+    .filter((r) => (r.month + ' ' + monthText(r.month)).toLowerCase().includes(term.toLowerCase()))
+    .sort(
+      (a, b) =>
+        sort.d *
+        (sort.key === 'month' ? a.month.localeCompare(b.month) : a[fund][sort.key] - b[fund][sort.key])
+    )
+  const current = Math.min(n, Math.max(0, Math.ceil(matches.length / 12) - 1))
   const keys = Object.keys(data.report[fund] || {})
   if (!keys.length || data.showMonths === false)
     return reportPage ? (
@@ -36,17 +47,53 @@ function Monthly({ data, fund = 'all', reportPage = false, range = {} }) {
       </div>
       {months.length ? (
         <div className="table-frame">
+          <div className="controls monthnav">
+            <input
+              type="search"
+              placeholder={t('Month', 'महीना')}
+              aria-label={t('Month', 'महीना')}
+              value={term}
+              onChange={(e) => {
+                find(e.target.value)
+                go(0)
+              }}
+            />
+            <button className="btn outline" disabled={!current} onClick={() => go(current - 1)}>
+              ←
+            </button>
+            {matches.length
+              ? current + 1 + ' / ' + Math.ceil(matches.length / 12)
+              : t('No matching records.', 'कोई रिकॉर्ड नहीं मिला।')}
+            <button
+              className="btn outline"
+              disabled={(current + 1) * 12 >= matches.length}
+              onClick={() => go(current + 1)}
+            >
+              →
+            </button>
+          </div>
           <table>
             <thead>
               <tr>
-                {header.map((h) => (
-                  <th key={h}>{h}</th>
+                {header.map((h, i) => (
+                  <th key={h}>
+                    <button
+                      className="link"
+                      onClick={() => {
+                        const key = i ? keys[i - 1] : 'month'
+                        order({ key, d: key === sort.key ? -sort.d : 1 })
+                        go(0)
+                      }}
+                    >
+                      {h} ↕
+                    </button>
+                  </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {months.map((r) => (
-                <tr key={r.month}>
+              {matches.map((r, i) => (
+                <tr key={r.month} className={Math.floor(i / 12) === current ? '' : 'monthHidden'}>
                   <td>{monthText(r.month)}</td>
                   {keys.map((k) => (
                     <td className={'num ' + k} key={k}>

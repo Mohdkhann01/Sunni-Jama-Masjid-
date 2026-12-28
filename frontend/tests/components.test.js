@@ -28,7 +28,7 @@ const data = {
   donations: true,
   formOptions: {
     modes: ['Cash'],
-    purposes: { masjid: { income: ['Chanda'] }, madrasa: { expense: ['Books'] } },
+    purposes: { masjid: { income: ['Chanda'] }, madrasa: { income: ['Donation'], expense: ['Books'] } },
   },
 }
 const render = async (path, name, props = {}) => {
@@ -101,4 +101,53 @@ test('Admin sees missing Razorpay fields or an enabled payment switch', async ()
   const ready = await settings({ paymentsReady: true })
   assert.match(ready, /<input[^>]+id="razorpay"[^>]*>/)
   assert.doesNotMatch(ready, /<input[^>]*disabled[^>]*id="razorpay"|<input[^>]*id="razorpay"[^>]*disabled/)
+})
+
+test('Closed campaign link never silently becomes a general donation', async () => {
+  location.search = '?campaign=expired&fund=masjid'
+  try {
+    const view = await render('pages/Donate', 'Donate', { data: { ...data, showcase: [] } })
+    assert.match(view, /unavailable or closed/)
+    assert.doesNotMatch(view, /<form/)
+  } finally {
+    location.search = ''
+  }
+})
+test('Web checkout uses only Razorpay and does not offer a manual fallback', async () => {
+  const view = await render('pages/Donate', 'Donate', { data: { ...data, donations: false } })
+  assert.match(view, /Razorpay is currently unavailable/)
+  assert.doesNotMatch(view, /<form|Submit for confirmation/)
+  const live = await render('pages/Donate', 'Donate')
+  assert.match(live, /Pay with Razorpay/)
+  assert.doesNotMatch(live, /Submit for confirmation|Direct UPI|name="proof"/)
+})
+
+test('V3 homepage uses configured identity, services, fund links and member dashboard', async () => {
+  const view = await render('pages/Home', 'Home', {
+    data: { ...data, content: { homeTitle: 'Community centre' }, user: { role: 'admin' } },
+  })
+  for (const word of [
+    'Community centre',
+    '/admin.html',
+    '/masjid.html',
+    '/madrasa.html',
+    '/reports.html',
+    'Pay dues',
+    'Verify receipt',
+    'Donate now',
+    'Enter amount',
+  ])
+    assert.ok(view.includes(word), word)
+})
+test('Donation amount and fund persist after login without affecting other routes', async () => {
+  try {
+    location.search = '?fund=madrasa&amount=575.25'
+    const view = await render('pages/Donate', 'Donate')
+    assert.match(view, /value="575.25"/)
+    assert.match(view, /aria-pressed="true"[^>]*>[^]*?Madrasa/)
+    location.search = '?amount=-100'
+    assert.doesNotMatch(await render('pages/Donate', 'Donate'), /value="-100"/)
+  } finally {
+    location.search = ''
+  }
 })

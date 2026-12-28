@@ -1,3 +1,5 @@
+import { Payments } from '@/components/Recovery.jsx'
+import { HouseMethod } from '@/components/CollectionQR.jsx'
 import { Calendar } from './PublicExtras.jsx'
 import { requestId } from '@/utils/requestId.js'
 import { useRef, useEffect, useState } from 'react'
@@ -233,7 +235,7 @@ function MemberCommunity({ data }) {
                   </label>
                 ))}
               </div>
-              {['notice', 'homeTitle', 'homeSubtitle', 'homeDescription', ...Object.keys(links)].map((k) => (
+              {['notice', 'homeTitle', 'homeSubtitle', 'homeDescription', 'contactAddress', 'contactPhone', 'contactEmail', ...Object.keys(links)].map((k) => (
                 <label key={k}>
                   {k}
                   <textarea rows="3" maxLength={500} name={k} defaultValue={c.text[k]} />
@@ -304,14 +306,14 @@ function MemberCommunity({ data }) {
             {admin ? (
               <>
                 <a className="link" href="/pay.html?review">
-                  Review member payments →
+                  Earlier requests →
                 </a>{' '}
-                Check pending requests before recording a new payment.
+                Only the administrator can record a manual payment.
               </>
             ) : (
               t(
-                'Select a house bill or rental. Cash and direct transfers need committee confirmation.',
-                'घर का बिल या किराया चुनें। नकद और सीधे भुगतान की पुष्टि समिति करेगी।'
+                'Pay through Razorpay. Your receipt is issued automatically after confirmation.',
+                'Razorpay से भुगतान करें। भुगतान की पुष्टि होते ही रसीद मिल जाएगी।'
               )
             )}
           </Notice>
@@ -500,9 +502,9 @@ function MemberCommunity({ data }) {
                         {t('Pay house bill', 'बिल भरें')} · {money(b.outstanding)}
                       </a>
                     )}
-                    {admin && (
+                    {data.user.role === 'admin' && (
                       <details>
-                        <summary>Collect cash or UPI</summary>
+                        <summary>Record received payment</summary>
                         <form className="stack" onSubmit={submit('collect', { id: b._id, fund: b.fund })}>
                           <label>
                             Payer
@@ -534,11 +536,7 @@ function MemberCommunity({ data }) {
                               defaultValue={b.outstanding / 100}
                             />
                           </label>
-                          <select aria-label="Method" name="mode">
-                            <option>Cash</option>
-                            <option>UPI</option>
-                          </select>
-                          <input name="ref" placeholder="Reference (required for UPI)" />
+                          <HouseMethod modes={data.formOptions.modes} />
                           <label className="check-row">
                             <input type="checkbox" name="consent" />
                             WhatsApp sharing permission
@@ -563,7 +561,7 @@ function MemberCommunity({ data }) {
                     'कोई किराया बाकी नहीं है। यदि सामान नहीं दिख रहा है तो समिति से संपर्क करें।'
                   )
                 : t(
-                    'Check the name and item, then select the payment method.',
+                    'Check the name and item, then pay through Razorpay.',
                     'नाम और सामान जाँचकर भुगतान का तरीका चुनें।'
                   )}
             </Notice>
@@ -597,6 +595,7 @@ function MemberCommunity({ data }) {
             Print statement / Save PDF
           </button>
           <h2 id="mine">{admin ? 'My online receipts' : t('My receipts', 'मेरी रसीदें')}</h2>
+          <Payments pdf={pdf} reload={reload} />
           {!c.mine.length && <p>No receipts yet.</p>}
           {c.mine.map((e) => (
             <div key={e.id} className="panel line">

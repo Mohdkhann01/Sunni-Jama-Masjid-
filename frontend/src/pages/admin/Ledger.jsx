@@ -11,7 +11,7 @@ export function Ledger({ data, refresh, range, setRange }) {
   const [account, direction] = page.split('-')
   const fund = page === 'receipts' ? '' : account,
     type = direction || ''
-  const [adding, add] = useState(location.search === '?new')
+  const [adding, add] = useState(!data.user.delegated && location.search === '?new')
   const prefix = fund ? nameOf(fund) + ' ' + kindOf(type) : t('Receipts & vouchers', 'रसीदें और वाउचर')
   return (
     <main className="wrap">
@@ -25,14 +25,16 @@ export function Ledger({ data, refresh, range, setRange }) {
             </p>
           </div>
         </div>
-        <button className={'btn ' + (type === 'expense' ? 'red' : 'primary')} onClick={() => add(true)}>
-          <Plus />
-          {type === 'income'
-            ? t('Add income', 'आमदनी जोड़ें')
-            : type === 'expense'
-              ? t('Add expense', 'खर्च जोड़ें')
-              : t('New entry', 'नई एंट्री')}
-        </button>
+        {!data.user.delegated && (
+          <button className={'btn ' + (type === 'expense' ? 'red' : 'primary')} onClick={() => add(true)}>
+            <Plus />
+            {type === 'income'
+              ? t('Add income', 'आमदनी जोड़ें')
+              : type === 'expense'
+                ? t('Add expense', 'खर्च जोड़ें')
+                : t('New entry', 'नई एंट्री')}
+          </button>
+        )}
       </div>
       <div className="line account-tabs">
         <div className="tabs">

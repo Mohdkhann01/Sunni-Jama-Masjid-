@@ -1,8 +1,9 @@
+import { FrontDoor } from './FrontDoor.jsx'
 import { PublicExtras, Slides } from './PublicExtras.jsx'
 import { t } from '@/utils/display.js'
 import { Period, CustomDates } from '@/components/Period.jsx'
 import { Metrics } from '@/components/Metrics.jsx'
-import { ReceiptText, HandHeart, House, BookOpen } from 'lucide-react'
+import { ReceiptText, HandHeart, House, BookOpen, ArrowUpRight } from 'lucide-react'
 import './home.css'
 import { FundCards } from '@/components/FundCards.jsx'
 
@@ -11,31 +12,12 @@ export function Home({ data, range, setRange }) {
   const prayers = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha', 'Jumuah'].filter((k) => c[k])
   return (
     <main className="landing">
-      <section className="panorama">
-        <div className="wrap">
-          <div className="kicker">{data.org.village}</div>
-          <h1>
-            {c.homeTitle || data.org.masjid}
-            <br />
-            <em>{c.homeSubtitle || t('A place to belong', 'हम सबकी मस्जिद')}</em>
-          </h1>
-          <p>
-            {c.homeDescription ||
-              t(
-                'Join us in prayer, support our madrasa and see how the community’s contributions are spent.',
-                'नमाज़ में शामिल हों, मदरसे का साथ दें और जानें कि हमारे चंदे का इस्तेमाल कहाँ होता है।'
-              )}
-          </p>
-          <div className="controls">
-            <a className="btn primary" href="#services">
-              {t('Explore services', 'सेवाएँ देखें')} ↓
-            </a>
-            <a className="btn outline" href="/verify.html">
-              {t('Verify receipt', 'रसीद जाँचें')}
-            </a>
-          </div>
+      <FrontDoor data={data} />
+      {data.test && (
+        <div className="previewbar">
+          {t('Razorpay test mode · No real payments', 'टेस्ट मोड · असली भुगतान नहीं')}
         </div>
-      </section>
+      )}
       <Slides rows={data.showcase || []} />
       {c.notice && (
         <div className="bulletin">
@@ -45,6 +27,22 @@ export function Home({ data, range, setRange }) {
         </div>
       )}
       <div className="wrap">
+        <section className="home-summary">
+          <div className="line section-head">
+            <h2>{t('Financial overview', 'वित्तीय विवरण')}</h2>
+            {data.showMonths && <Period {...{ range, setRange }} />}
+          </div>
+          {data.showMonths && <CustomDates {...{ range, setRange }} />}
+          <Metrics values={data.report?.all || data.homeTotals} period={range.period} />
+        </section>
+        {data.report?.masjid && Object.keys(data.report.all).length > 0 && (
+          <section className="break-section">
+            <div className="section-head line">
+              <h2>{t('Fund breakdown', 'फंड का विवरण')}</h2>
+            </div>
+            <FundCards report={data.report} period={range.period} />
+          </section>
+        )}
         {prayers.length > 0 && (
           <section className="prayerline">
             <h2>{t('Prayer times', 'नमाज़ का समय')}</h2>
@@ -56,7 +54,7 @@ export function Home({ data, range, setRange }) {
             ))}
           </section>
         )}
-        <section id="services">
+        <section id="more-services">
           <div className="kicker">{t('Community services', 'सामुदायिक सेवाएँ')}</div>
           <h2>{t('How can we help?', 'आप क्या करना चाहेंगे?')}</h2>
           <div className="servicegrid">
@@ -99,31 +97,20 @@ export function Home({ data, range, setRange }) {
               ],
             ].map(([Icon, path, title, desc]) => (
               <a key={path} href={'/' + path + '.html'}>
-                <Icon size={32} />
+                <Icon className="service-icon" size={44} strokeWidth={1.7} />
                 <h3>{title}</h3>
                 <p>{desc}</p>
-                <span>{!data.user && path !== 'verify' ? t('Sign in', 'लॉग इन') : t('Open', 'खोलें')} ↗</span>
+                <span>
+                  {!data.user && !['verify', 'guide'].includes(path)
+                    ? t('Sign in', 'लॉग इन')
+                    : t('Open', 'खोलें')}{' '}
+                  <ArrowUpRight size={17} />
+                </span>
               </a>
             ))}
           </div>
         </section>
         <PublicExtras rows={data.showcase} />
-        <section id="accounts">
-          <div className="line section-head">
-            <h2>{t('Community accounts', 'सामुदायिक हिसाब')}</h2>
-            {data.showMonths && <Period {...{ range, setRange }} />}
-          </div>
-          {data.showMonths && <CustomDates {...{ range, setRange }} />}
-          <Metrics values={data.report?.all || data.homeTotals} period={range.period} />
-        </section>
-        {data.report?.masjid && Object.keys(data.report.all).length > 0 && (
-          <section className="break-section">
-            <div className="section-head line">
-              <h2>{t('Fund breakdown', 'फंड का विवरण')}</h2>
-            </div>
-            <FundCards report={data.report} period={range.period} />
-          </section>
-        )}
       </div>
       <section className="joinband">
         <div className="wrap">

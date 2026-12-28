@@ -1,3 +1,15 @@
+import {
+  PenLine,
+  HousePlus,
+  CalendarDays,
+  Wallet,
+  Package,
+  LibraryBig,
+  BadgeCheck,
+  Search,
+  CreditCard,
+} from 'lucide-react'
+import { Today } from '@/components/Recovery.jsx'
 import { Books } from '../Books.jsx'
 import { t } from '@/utils/display.js'
 import { Period, CustomDates } from '@/components/Period.jsx'
@@ -18,6 +30,7 @@ export function Dashboard({ data, range, setRange, refresh }) {
         </div>
         <Period {...{ range, setRange }} />
       </div>
+      {!data.user.delegated && <Today key={data.report?.all?.income + '-' + data.report?.all?.expense} />}
       <section className="quickwork">
         {[
           ['receipts?new', t('Manual entry', 'मैन्युअल एंट्री'), t('New income or expense', 'नई आमदनी या खर्च')],
@@ -49,12 +62,24 @@ export function Dashboard({ data, range, setRange, refresh }) {
             t('Online payments', 'ऑनलाइन भुगतान'),
             data.donations ? (data.test ? 'Test mode' : 'Enabled') : 'Set up Razorpay',
           ],
-        ].map(([dest, title, hint]) => (
-          <a key={dest} href={'/' + dest.replace(/^([a-z-]+)/, '$1.html')}>
-            <strong>{title} ↗</strong>
-            <small>{hint}</small>
-          </a>
-        ))}
+        ]
+          .filter(
+            ([dest]) =>
+              !data.user.delegated || !['receipts?new', 'pay#bills', 'settings#razorpay'].includes(dest)
+          )
+          .map(([dest, title, hint], i) => {
+            const Icon =
+              [PenLine, HousePlus, CalendarDays, Wallet, Package, LibraryBig, BadgeCheck, Search, CreditCard][
+                i
+              ] || PenLine
+            return (
+              <a key={dest} href={'/' + dest.replace(/^([a-z-]+)/, '$1.html')}>
+                <Icon className="quick-icon" size={22} aria-hidden="true" />
+                <strong>{title}</strong>
+                <small>{hint}</small>
+              </a>
+            )
+          })}
       </section>
       <div className="flowlinks">
         <a href="/tools.html?tab=books">Account books</a>

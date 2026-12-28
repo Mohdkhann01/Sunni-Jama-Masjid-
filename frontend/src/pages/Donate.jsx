@@ -1,6 +1,4 @@
 import { useState, useEffect } from 'react'
-import { Photo } from '@/components/Photo.jsx'
-import { useData } from '@/hooks/useData.js'
 import { HandHeart, LockKeyhole, ShieldCheck } from 'lucide-react'
 import { api } from '@/api/client.js'
 import { funds, t, nameOf, money } from '@/utils/display.js'
@@ -27,6 +25,30 @@ export function Donate({ data }) {
         </a>
       </main>
     )
+  if (query.get('campaign')) {
+    if (data.showcaseLoading)
+      return (
+        <main className="wrap narrow" aria-busy="true">
+          Checking campaign…
+        </main>
+      )
+    const target = data.showcase?.find(
+      (c) =>
+        c.kind === 'campaigns' &&
+        c._id === query.get('campaign') &&
+        c.fund === query.get('fund') &&
+        c.end >= new Date(Date.now() + 19800000).toISOString().slice(0, 10)
+    )
+    if (!target)
+      return (
+        <main className="wrap narrow stack">
+          <Notice error>{data.showcaseError || 'This campaign is unavailable or closed.'}</Notice>
+          <a className="btn outline" href="/">
+            Back to home
+          </a>
+        </main>
+      )
+  }
   return <Checkout data={data} />
 }
 export function PayCheckout({ data }) {
@@ -40,20 +62,22 @@ export function PayCheckout({ data }) {
   return <Checkout data={data} paying />
 }
 function Checkout({ data, paying = false }) {
-  const { data: rules, error: problem } = useData('methods', 0)
-  const [method, setMethod] = useState(data.donations ? 'Razorpay' : 'Cash')
-  useEffect(() => {
-    if (rules && !data.donations && !rules.modes.includes(method)) setMethod(rules.modes[0] || '')
-  }, [rules, method, data.donations])
-  const online = method === 'Razorpay'
-  const [sent, setSent] = useState('')
+  const available = data.donations
   const month = paying && new URLSearchParams(location.search).get('month')
   const initial = new URLSearchParams(location.search).get('fund')
   const [fund, choose] = useState(funds.includes(initial) ? initial : 'masjid')
   const dueId = paying && (month || new URLSearchParams(location.search).get('due'))
   const rentalId = paying && (dueId || new URLSearchParams(location.search).get('rent'))
   const [rental, setRental] = useState(null)
-  const [amount, setAmount] = useState(''),
+  const [amount, setAmount] = useState(() => {
+      const value = new URLSearchParams(location.search).get('amount') || ''
+      return !paying &&
+        /^\d{1,8}(?:\.\d{1,2})?$/.test(value) &&
+        Number(value) >= 1 &&
+        Number(value) <= 10000000
+        ? value
+        : ''
+    }),
     [consent, setConsent] = useState(false)
   const [busy, setBusy] = useState(false),
     [error, errorSet] = useState(''),
@@ -61,25 +85,32 @@ function Checkout({ data, paying = false }) {
   const [pending, setPending] = useState(null)
   useEffect(() => {
     if (!rentalId) return
-    if (dueId) {
-      api('community')
-        .then((c) => {
-          const bill = c.bills.find((d) => (month ? d.month === month : d._id === dueId) && d.fund === fund)
-          if (!bill || bill.outstanding <= 0) throw Error('No unpaid contribution found.')
-          setRental({ ...bill, item: bill.month, qty: 1, party: bill.label })
-          setAmount(String(bill.outstanding / 100))
-        })
-        .catch((e) => errorSet(e.message))
-      return
-    }
+    let active = true
     api('community')
-      .then((result) => {
-        const record = result.rentals.find((l) => l.fund === fund && l.id === rentalId)
-        if (!record || record.outstanding <= 0) throw new Error(t('No unpaid rent found.', 'कोई बकाया नहीं।'))
-        setRental(record)
+      .then((c) => {
+        if (!active) return
+        const records = dueId
+          ? c.bills.filter((d) => (month ? d.month === month : d._id === dueId) && d.fund === fund)
+          : c.rentals.filter((l) => l.fund === fund && l.id === rentalId)
+        if (records.length !== 1) throw Error(t('Select a specific bill from Pay.', 'भुगतान पेज से सही बिल चुनें।'))
+        const record = records[0]
+        if (record.awaiting)
+          throw Error(
+            t(
+              'Payment is awaiting confirmation. Do not pay again.',
+              'भुगतान की पुष्टि बाकी है। दोबारा भुगतान न करें।'
+            )
+          )
+        if (record.outstanding <= 0) throw Error(t('This bill is already paid.', 'इस बिल का भुगतान हो चुका है।'))
+        setRental(dueId ? { ...record, item: record.month, qty: 1, party: record.label } : record)
         setAmount(String(Math.min(record.outstanding, 1000000000) / 100))
       })
-      .catch((e) => errorSet(e.message))
+      .catch((e) => {
+        if (active) errorSet(e.message)
+      })
+    return () => {
+      active = false
+    }
   }, [rentalId, fund, month, dueId])
   async function confirm(payment) {
     errorSet('')
@@ -107,7 +138,7 @@ function Checkout({ data, paying = false }) {
   }
   async function start(ev) {
     ev.preventDefault()
-    if ((online && !data.donations) || pending || busy || sent || (paying && !rental?.outstanding)) return
+    if (!available || pending || busy || receipt || (paying && !rental?.outstanding)) return
     setBusy(true)
     errorSet('')
     try {
@@ -125,16 +156,6 @@ function Checkout({ data, paying = false }) {
       if (!/^[6-9]\d{9}$/.test(phone))
         throw new Error(t('Enter a valid Indian mobile number.', 'सही मोबाइल नंबर दर्ज करें।'))
       if (!form.party.trim()) throw new Error(t('Enter a name.', 'नाम दर्ज करें।'))
-      if (!online) {
-        const result = await api('confirmations', {
-          ...form,
-          mode: method,
-          kind: dueId ? 'House' : rentalId ? 'Rent' : 'Donation',
-        })
-        setSent(result.id)
-        setBusy(false)
-        return
-      }
       await loadRazorpay()
       const order = await api('payments/order', form)
       const widget = new window.Razorpay({
@@ -156,23 +177,30 @@ function Checkout({ data, paying = false }) {
       setBusy(false)
     }
   }
-  if (sent)
+  if (paying && !rental)
     return (
       <main className="wrap narrow">
         <section className="panel stack">
-          <strong className="pstate pending">Pending · #{sent.slice(0, 8)}</strong>
-          <h1>{t('Awaiting confirmation', 'पुष्टि बाकी है')}</h1>
-          <p>
-            {nameOf(fund)} · {method} · ₹{amount}
-          </p>
-          <p>
+          <Notice error={!!error}>{error || t('Checking balance…', 'बकाया जाँच रहे हैं…')}</Notice>
+          <a className="btn outline" href="/pay.html">
+            {t('Back to bills', 'बिल देखें')}
+          </a>
+        </section>
+      </main>
+    )
+  if (!available)
+    return (
+      <main className="wrap narrow">
+        <section className="panel stack">
+          <h1>{paying ? t('Pay dues & rent', 'बकाया भुगतान') : t('Donate', 'दान')}</h1>
+          <Notice>
             {t(
-              'The committee will check your payment. Your receipt will appear after approval. Do not pay again.',
-              'समिति भुगतान जाँचेगी। स्वीकृति के बाद रसीद मिलेगी। दोबारा भुगतान न करें।'
+              'Razorpay is currently unavailable. For cash or direct UPI, contact the administrator for a receipt.',
+              'ऑनलाइन भुगतान अभी बंद है। नकद या सीधे UPI भुगतान की रसीद के लिए एडमिन से संपर्क करें।'
             )}
-          </p>
-          <a href="/pay.html?review" className="btn primary">
-            {t('View payment status', 'स्थिति देखें')}
+          </Notice>
+          <a className="btn outline" href={paying ? '/pay.html' : '/'}>
+            {paying ? t('Back to bills', 'बिल देखें') : t('Home', 'होम')}
           </a>
         </section>
       </main>
@@ -272,7 +300,7 @@ function Checkout({ data, paying = false }) {
               Campaign (optional)
               <select
                 name="campaign"
-                key={fund}
+                key={fund + ':' + data.showcaseLoading}
                 defaultValue={new URLSearchParams(location.search).get('campaign') || ''}
               >
                 <option value="">General contribution</option>
@@ -331,89 +359,19 @@ function Checkout({ data, paying = false }) {
             <input name="anonymous" type="checkbox" />
             {t('Hide my name in public lists', 'सार्वजनिक सूची में मेरा नाम छुपाएँ')}
           </label>
-          <div className="stack-sm">
-            <strong>{t('Payment method', 'भुगतान का तरीका')}</strong>
-            <div className="methodgrid">
-              {[
-                ...(data.donations ? ['Razorpay'] : []),
-                ...(rules?.modes ||
-                  data.formOptions.modes || ['Cash', 'UPI', 'Bank transfer', 'Cheque', 'Other']),
-              ].map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  aria-pressed={method === m}
-                  onClick={() => {
-                    setMethod(m)
-                    errorSet('')
-                  }}
-                >
-                  {m === 'UPI' ? 'Direct UPI' : m}
-                  <small>
-                    {m === 'Razorpay'
-                      ? t('Automatic receipt', 'तुरंत रसीद')
-                      : t('Admin approval', 'एडमिन स्वीकृति')}
-                  </small>
-                </button>
-              ))}
-            </div>
-          </div>
-          {online ? (
-            <Notice>
-              {t(
-                'Razorpay payments are confirmed automatically after capture. No admin approval needed.',
-                'Razorpay भुगतान सफल होने पर रसीद अपने आप बनेगी।'
-              )}
-            </Notice>
-          ) : (
-            <>
-              <Notice>
-                {method === 'Cash'
-                  ? t(
-                      'Give cash to the committee first. Submit once and wait for confirmation.',
-                      'पहले समिति को नकद दें। फिर एक बार जानकारी भेजें।'
-                    )
-                  : t(
-                      'Pay the committee directly using its verified details. This form only reports an existing payment.',
-                      'समिति के सत्यापित विवरण पर पहले भुगतान करें। यहाँ सिर्फ उसकी जानकारी भेजें।'
-                    )}
-              </Notice>
-              {method !== 'Cash' && (
-                <label>
-                  {method === 'Other'
-                    ? 'Method and payment reference'
-                    : method === 'Cheque'
-                      ? 'Cheque number'
-                      : 'Transaction ID / UTR'}
-                  <input key={method} required name="ref" maxLength={65} />
-                </label>
-              )}
-              <label className="check-row">
-                <input type="checkbox" required key={method} />
-                {t('I have already made this payment.', 'मैंने यह भुगतान कर दिया है।')}
-              </label>
-            </>
-          )}
-          {method === 'UPI' && rules?.qr && (
-            <div className="stack-sm">
-              <img width="190" src={rules.qr} alt="Committee UPI QR" />
-              <a href={rules.link + (amount ? '&am=' + encodeURIComponent(amount) : '')} className="link">
-                Open UPI app →
-              </a>
-            </div>
-          )}
-          {method === 'Bank transfer' && <p>{rules?.bank}</p>}
-          {!online && method !== 'Cash' && (
-            <label>
-              Payment screenshot (optional)
-              <Photo name="proof" />
-            </label>
-          )}
-          <Notice error>{problem}</Notice>
-          {rules && !method && <Notice>All payment methods are currently disabled.</Notice>}
+          <Notice>
+            {t(
+              'Pay through Razorpay. Your receipt is issued automatically after payment confirmation.',
+              'Razorpay से भुगतान करें। भुगतान की पुष्टि होते ही रसीद अपने आप बनेगी।'
+            )}
+          </Notice>
+          {data.test && <Notice error>Razorpay test mode · No real money will be collected.</Notice>}
           <Consent checked={consent} onChange={setConsent} />
         </fieldset>
         <Notice error>{error}</Notice>
+        <a className="link" href="/pay.html#mine">
+          {t('Payment status', 'भुगतान की स्थिति')} →
+        </a>
         {pending ? (
           <button type="button" className="btn primary" disabled={busy} onClick={() => confirm(pending)}>
             {t('Recheck payment', 'भुगतान फिर जाँचें')}
@@ -422,14 +380,10 @@ function Checkout({ data, paying = false }) {
           <button
             type="submit"
             className="btn primary"
-            disabled={!method || (online && !data.donations) || busy || (!!rentalId && !rental?.outstanding)}
+            disabled={!available || busy || (!!rentalId && !rental?.outstanding)}
           >
             <LockKeyhole />
-            {busy
-              ? t('Processing…', 'कृपया रुकें…')
-              : online
-                ? t('Pay with Razorpay', 'Razorpay से भुगतान करें')
-                : t('Submit for confirmation', 'पुष्टि के लिए भेजें')}
+            {busy ? t('Processing…', 'कृपया रुकें…') : t('Pay with Razorpay', 'Razorpay से भुगतान करें')}
           </button>
         )}
         <small className="center">
@@ -445,7 +399,7 @@ function Checkout({ data, paying = false }) {
           {...receipt}
           close={() => {
             if (rentalId) location.replace('/pay.html')
-            else setReceipt(null)
+            else location.replace('/pay.html#mine')
           }}
         />
       )}

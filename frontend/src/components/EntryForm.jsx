@@ -1,3 +1,4 @@
+import { CollectionQR } from './CollectionQR.jsx'
 import { requestId } from '@/utils/requestId.js'
 import { useState, useRef } from 'react'
 import { useData } from '@/hooks/useData.js'
@@ -187,10 +188,11 @@ export function EntryForm({ fund, type, close, saved, data }) {
             </Select>
           </label>
         </div>
+        {mode === 'QR code' && income && <CollectionQR />}
         <label>
           {t('UTR / cheque / bill reference', 'UTR / चेक / बिल का नंबर')}
           {['Cash', 'Other'].includes(mode) && t(' (optional)', ' (वैकल्पिक)')}
-          <input name="ref" required={!['Cash', 'Other'].includes(mode)} maxLength={65} />
+          <input key={mode} name="ref" required={!['Cash', 'Other'].includes(mode)} maxLength={65} />
         </label>
         <label>
           {t('Internal note (optional)', 'निजी टिप्पणी (वैकल्पिक)')}

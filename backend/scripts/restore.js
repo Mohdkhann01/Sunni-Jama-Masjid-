@@ -1,4 +1,5 @@
 import 'dotenv/config'
+import {verifyBackup} from '../src/services/books.js'
 import {MongoClient,BSON} from 'mongodb'
 import {createReadStream} from 'node:fs'
 import {createGunzip} from 'node:zlib'
@@ -6,6 +7,7 @@ import {createInterface} from 'node:readline'
 import {ensure} from '../src/db/connection.js'
 const name=process.argv[2]
 if(!/^restore_[a-zA-Z0-9_]+$/.test(name)||!process.argv[3])throw Error('Usage: node scripts/restore.js restore_newname file.ndjson.gz')
+await verifyBackup(process.argv[3])
 const client=await MongoClient.connect(process.env.MONGODB_URI)
 try{
  const db=client.db(name)

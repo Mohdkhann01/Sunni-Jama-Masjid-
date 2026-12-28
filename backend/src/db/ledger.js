@@ -34,7 +34,7 @@ export async function report(db, q, cfg, staff) {
     .toArray()
   return totals(rows, cfg, staff)
 }
-export const entryView = ({ _id, key, ...e }) => e
+export const entryView = ({ _id, key, transferRef, ...e }) => e
 export async function postEntry(db, entry, key, who, org, extras = {}) {
   const prefix = (entry.fund === 'masjid' ? 'MS' : 'MD') + (entry.type === 'income' ? 'R' : 'V')
   const id = prefix + '-' + entry.when.slice(0, 4) + '-' + random(10).toUpperCase()
@@ -50,12 +50,46 @@ export async function postEntry(db, entry, key, who, org, extras = {}) {
     ...extras,
   }
   const col = db.collection('entries')
+  if (['UPI', 'QR code', 'Bank transfer'].includes(entry.mode)) {
+    doc.transferRef = (entry.ref || '').toUpperCase().replace(/[\s-]/g, '')
+    check(doc.transferRef.length > 0, 'Enter the transaction reference.')
+    const old = await col.findOne({
+      status: 'posted',
+      key: { $ne: key },
+      mode: { $in: ['UPI', 'QR code', 'Bank transfer'] },
+      transferRef: { $exists: false },
+      $expr: {
+        $eq: [
+          {
+            $replaceAll: {
+              input: { $replaceAll: { input: { $toUpper: '$ref' }, find: ' ', replacement: '' } },
+              find: '-',
+              replacement: '',
+            },
+          },
+          doc.transferRef,
+        ],
+      },
+    })
+    if (old)
+      throw Object.assign(new Error('This UTR is already recorded.'), {
+        status: 409,
+        expose: true,
+        duplicateTransfer: true,
+      })
+  }
   try {
     await col.insertOne(doc)
     return { doc, fresh: true }
   } catch (e) {
     if (e.code !== 11000) throw e
     const old = await col.findOne({ key })
+    if (!old && doc.transferRef && e.keyPattern?.transferRef)
+      throw Object.assign(new Error('This UTR is already recorded. Check the original receipt.'), {
+        status: 409,
+        expose: true,
+        duplicateTransfer: true,
+      })
     check(
       old &&
         old.by === who &&

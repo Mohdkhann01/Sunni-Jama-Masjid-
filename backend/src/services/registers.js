@@ -33,7 +33,7 @@ const tables = {
     'name fund:fund category:Electricity|Water|Cleaning|Maintenance|Construction|Books|Stationery|Other date:date amount:money notes?',
   ],
   collections: [
-    'ledger',
+    'admin',
     'Friday & box collections',
     'name fund:fund category:Friday|Donation-box|Other date:date amount:money witness',
   ],
@@ -62,11 +62,7 @@ const tables = {
     'Site & receipt branding',
     'contact? logo:image? watermark:image? stamp:image? signature:image? language:English|Hindi|Urdu footer?',
   ],
-  gateway: [
-    'admin',
-    'Payment settings',
-    'upiId? payee? cash:On|Off upi:On|Off bank:On|Off cheque:On|Off other:On|Off bankInstructions?',
-  ],
+  gateway: ['admin', 'Payment settings', 'upiId? payee? bankInstructions?'],
   families: [
     'houses',
     'Family profiles',
@@ -122,13 +118,15 @@ export function validateImage(value) {
 }
 export async function controls(db) {
   const pay = await db.collection('registers').findOne({ kind: 'gateway', deleted: false })
-  const modes = ['Cash', 'UPI', 'Bank transfer', 'Cheque', 'Other'].filter(
-    (_, i) => pay?.[['cash', 'upi', 'bank', 'cheque', 'other'][i]] !== 'Off'
-  )
   const link = pay?.upiId
     ? 'upi://pay?' + new URLSearchParams({ pa: pay.upiId, pn: pay.payee || 'Committee', cu: 'INR' })
     : ''
-  return { modes, link, qr: link ? await QRCode.toDataURL(link) : '', bank: pay?.bankInstructions || '' }
+  return {
+    upiId: pay?.upiId || '',
+    link,
+    qr: link ? await QRCode.toDataURL(link) : '',
+    bank: pay?.bankInstructions || '',
+  }
 }
 export async function campaign(db, id, fund) {
   if (!id) return {}
@@ -264,13 +262,16 @@ export function registers(app, db) {
       children,
       family,
       notices,
-      canPay: can(u, 'ledger'),
+      canPay: u.role === 'admin',
       canAudit: can(u, 'audit'),
       canReport: can(u, 'reports'),
       canBook: can(u, 'books'),
     })
   })
-  app.get('/api/methods', async (req, res) => res.json(await controls(db)))
+  app.get('/api/methods', async (req, res) => {
+    check(req.user.role === 'admin', 'Administrator only.', 403)
+    res.json(await controls(db))
+  })
   app.post('/api/record', async (req, res) => {
     const { user: u, body: b } = req
     const kind = clean(b.kind, 40, true),
@@ -286,13 +287,13 @@ export function registers(app, db) {
       fields.deleted = b.action === 'archive'
     } else if (b.action === 'post') {
       check(
-        before && !before.deleted && !before.receipt && payable.includes(kind) && can(u, 'ledger'),
+        before && !before.deleted && !before.receipt && payable.includes(kind) && u.role === 'admin',
         'Ledger permission required.',
         403
       )
       const mode = clean(b.mode, 20, true),
         ref = clean(b.ref, 65, mode !== 'Cash')
-      check(['Cash', 'UPI', 'Bank transfer', 'Cheque', 'Other'].includes(mode))
+      check(['Cash', 'UPI', 'QR code', 'Bank transfer', 'Cheque', 'Other'].includes(mode))
       const student = kind === 'fees' ? await reg.findOne({ _id: before.student, kind: 'students' }) : null
       const original =
         kind === 'refunds'
@@ -341,7 +342,10 @@ export function registers(app, db) {
           ...(original ? { manualRefund: original.id, campaign: original.campaign } : {}),
           registerId: id,
         }
-      )
+      ).catch(async e=>{
+        if(e.duplicateTransfer)await reg.updateOne({_id:id,version:b.version},{$unset:{posting:''}})
+        throw e
+      })
       fields.receipt = doc.id
     } else {
       check(

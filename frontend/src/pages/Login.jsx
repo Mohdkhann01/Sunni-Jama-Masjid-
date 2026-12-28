@@ -8,6 +8,7 @@ import { Notice, Secret } from '@/components/Controls.jsx'
 
 export function Login({ data }) {
   const [signup, setSignup] = useState(false)
+  const [showCode, setShowCode] = useState(false)
   const [busy, setBusy] = useState(false),
     [error, showError] = useState('')
   async function login(ev) {
@@ -21,7 +22,7 @@ export function Login({ data }) {
       delete fields.confirm
       const current = await api(signup ? 'register' : 'login', fields)
       const dest = new URLSearchParams(location.search).get('next') || page
-      if (page === 'donate' || page === 'pay' || page === 'guide' || page === 'tools') {
+      if (['donate', 'pay', 'guide', 'tools', 'masjid', 'madrasa', 'reports'].includes(page)) {
         location.reload()
         return
       }
@@ -36,13 +37,21 @@ export function Login({ data }) {
       )
     } catch (err) {
       showError(err.message)
+      if (!signup) setShowCode(true)
       setBusy(false)
     }
   }
   return (
-    <main className="wrap login">
-      <div className="login-art" />
+    <main className="wrap login login-v4">
+      <figure className="login-art">
+        <img src="/assets/ruaza.webp" alt={data.org.masjid} />
+        <figcaption>
+          <strong>{data.org.masjid}</strong>
+          {data.org.village}
+        </figcaption>
+      </figure>
       <div className="login-form">
+        <span className="login-eyebrow">{t('COMMUNITY PORTAL', 'सामुदायिक पोर्टल')}</span>
         <span className="icon-tile">
           <LockKeyhole />
         </span>
@@ -95,13 +104,29 @@ export function Login({ data }) {
               <>
                 <label>
                   {t('Mobile number or username', 'मोबाइल नंबर या यूज़रनेम')}
-                  <input name="name" autoComplete="username" minLength={3} maxLength={40} required />
+                  <input
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    name="name"
+                    autoComplete="username"
+                    minLength={3}
+                    maxLength={40}
+                    required
+                  />
                 </label>
                 <Secret label={t('Password', 'पासवर्ड')} name="password" login />
-                <label>
-                  Authenticator code (if enabled)
-                  <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} name="code" />
-                </label>
+                <button type="button" className="btn outline" aria-expanded={showCode} onClick={() => setShowCode(!showCode)}>{t('Authenticator / two-step verification', 'दो-चरण सत्यापन')}</button>
+                {showCode && <label>
+                  {t('Authenticator code (if enabled)', 'ऑथेंटिकेटर कोड (अगर चालू है)')}
+                  <input
+                    pattern="[0-9]{6}"
+                    placeholder="000000"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    name="code"
+                  />
+                </label>}
               </>
             )}
             <Notice error>{error}</Notice>

@@ -18,9 +18,10 @@ Masjid aur Madrasa ka MERN accounting project do folders mein hai. Dono ke liye 
 
 - Donate is for voluntary gifts. Pay is for the selected house bill or rental only.
 - Razorpay (including UPI inside Razorpay) posts income and creates the receipt automatically after the server verifies capture. No committee approval is needed.
-- Cash, direct UPI, bank transfer, cheque and Other are manual. Pay outside the site first, then submit details. Payment status shows Pending. No receipt or income is created on submission.
-- Admin → Confirm payments → compare account, amount and reference with actual funds received → confirm once or reject with a reason. Wait for cheque clearance. Never record the same payment again as manual income.
-- After approval, members can download a PDF in Payment status and My receipts. Pending manual bills remain outstanding until approval.
+- Only the administrator can enter manual receipts. Use Manual entry for donations, Pay for a household bill or Collect rent for a hire. Choose Cash, QR code, UPI, Bank transfer, Cheque or Other. Confirm receipt of funds before saving. QR and UPI require a transaction reference. Do not duplicate a Razorpay payment manually.
+- Configure the administrator's QR under Workspace → Payment settings → UPI ID and Payee. Verify the QR with the committee. The payer enters the amount. A scan does not generate a receipt.
+- Members use Razorpay only. If disabled, online checkout is unavailable. Earlier requests remain available for administrator review. Members find automatic receipts under Pay → My receipts.
+- On Render set RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET. Set the webhook to https://sunni-jama-masjid-1.onrender.com/api/payments/webhook for payment.captured, order.paid and refund.processed. Enable payment capture and the online payment switch in Settings. Test with a separate database ending in _test.
 
 ## Daily work
 
@@ -103,3 +104,29 @@ Keep your existing backend/.env and database name to preserve records. From back
 
 ## Manual receipt workflow
 Admin → Receipts & vouchers → New entry → enter name, mobile, amount, purpose, payment mode and consent → Save & create receipt → PDF → Open WhatsApp → attach PDF and send. Existing MongoDB records remain unchanged.
+
+## Reliability release — deployment and checks
+
+Deploy backend and frontend together. Keep private environment variables on Render. Keep the existing MongoDB database and back it up before deployment. Start with npm ci in each directory, npm start in backend and npm run build in frontend. Preserve the Vercel /api rewrite. Re-enter your own password when changing settings, accounts, archiving records or cancelling receipts.
+
+Pay → My receipts shows your 30 most recent online orders. Recheck contacts Razorpay for up to three recent unsettled orders from the last 24 hours. If charged, do not submit another payment. Check the order ID in Razorpay. On running servers the background worker processes up to 100 eligible orders per run from the last 30 days, targeting daily checks. Sleeping instances can delay processing. Configure Razorpay webhooks as described above. A manual QR or UPI collection needs a unique bank reference. Never also enter a Razorpay collection manually.
+
+Dashboard totals use IST, posted entries and opening balances. A failed-login count is an in-app alert. Check indicated order IDs against the merchant dashboard. Give each active household a distinct label including the house number. Existing records are not bulk rewritten.
+
+Set BACKUP_DIR to an absolute private directory on persistent storage. Compressed backups are read back and checked for valid records, count and SHA-256 before promotion. Keep independent off-site copies and periodically test recovery into an isolated database. The displayed verification date is the last successful check. An empty date means no check has been recorded.
+
+Use a test database ending in _test with test keys for the first checkout. Test donations, dues and rent separately including closing the checkout page, then verify that a captured order produces one receipt and one income entry. Check the admin preview, PDF and manual WhatsApp flow. Never send passwords or environment files in screenshots.
+
+## UI and security update
+
+Deploy the backend and frontend together. Keep frontend/vercel.json in the Vercel project root to apply the API rewrite and response headers. Ensure APP_URL matches the production HTTPS frontend origin exactly. Use your existing private Render environment variables. Keep secrets out of the repository.
+
+Admin and permission-bearing accounts expire after 30 minutes of inactivity, subject to the existing eight-hour maximum. The open app sends an activity signal after interaction while visible. Background reads alone do not extend privileged access. Save drafts before leaving the browser. Sign-out is shared across open tabs on the same origin. Authenticator setup QR codes expire after ten minutes. Existing enabled authenticators continue to work.
+
+After deployment check login, logout, camera-based receipt verification and Razorpay checkout with test keys on a separate test deployment. Local browser checks cannot validate the production Vercel proxy or a real payment. Rotate any password previously visible in a screenshot.
+
+## V3 homepage
+
+The V3 start page uses the local Ruaza photo and existing public totals. Select a fund and amount, then continue to the existing authenticated Razorpay checkout. The amount stays editable. The household and rental shortcuts open the linked user's records. Receipt lookups go to the public verification page. No homepage button posts a financial entry.
+
+For this update only frontend files changed in the app. Keep the existing production environment settings, verify the API rewrite in frontend/vercel.json, and build with npm ci and npm run build from frontend. Use the existing backend. No database migration is needed.

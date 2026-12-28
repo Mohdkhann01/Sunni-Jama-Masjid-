@@ -1,4 +1,4 @@
-import {validateImage} from '../services/registers.js'
+import { validateImage } from '../services/registers.js'
 import { funds, identity, check } from '../domain/accounts.js'
 import { changeRental, rentalView } from '../domain/rentals.js'
 import { settings } from '../db/connection.js'
@@ -20,6 +20,10 @@ export function rentalRoutes(app, db, cfg, fetcher) {
       test: p.test,
       rentalId: p.rentalId,
       itemId: it._id,
+    }).catch(async (e) => {
+      if (e.duplicateTransfer)
+        await items.updateOne({ _id: it._id, 'pending.requestId': p.requestId }, { $unset: { pending: '' } })
+      throw e
     })
     if (fresh) queuePdf(db, doc, cfg, fetcher)
     await items.updateOne({ _id: it._id, 'pending.requestId': p.requestId }, { $unset: { pending: '' } })
@@ -44,11 +48,28 @@ export function rentalRoutes(app, db, cfg, fetcher) {
   app.post('/api/rentals', requireAdmin, async (req, res) => {
     await limit(db, 'rent', req.user._id, 200)
     const b = req.body
-    if(b.photo)validateImage(b.photo)
+    check(
+      !req.user.delegated || (!b.deposit && !b.depositReturned && b.action !== 'pay'),
+      'Only an administrator can record payments or deposits.',
+      403
+    )
+    if (['add', 'edit'].includes(b.action) && typeof b.name === 'string') {
+      const name = b.name.trim().replace(/\s+/g, ' ')
+      check(
+        !(await items.findOne(
+          { fund: b.fund, name, ...(b.action === 'edit' ? { _id: { $ne: b.itemId } } : {}) },
+          { collation: { locale: 'en', strength: 2 } }
+        )),
+        'This item already exists in this fund.',
+        409
+      )
+    }
+    if (b.photo) validateImage(b.photo)
     check(typeof b.requestId === 'string' && /^[a-f0-9-]{36}$/i.test(b.requestId))
     const user = safeUser(req.user)
     if (b.action === 'add') {
       const { item } = changeRental(null, [], b, user)
+      item.nameKey = item.name.toLowerCase()
       await items.insertOne(item)
       return res.status(201).json({ ok: true })
     }
@@ -91,6 +112,7 @@ export function rentalRoutes(app, db, cfg, fetcher) {
     )
     const payments = await ledger.find({ itemId: b.itemId, status: 'posted' }).toArray()
     const { item, payment, loan } = changeRental(current, payments, b, user)
+    if (b.action === 'edit') item.nameKey = item.name.toLowerCase()
     if (payment)
       item.pending = {
         payment,

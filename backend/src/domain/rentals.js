@@ -65,7 +65,7 @@ export function changeRental(current, entries, input, user) {
     return {
       item: {
         _id: requestId,
-        name: clean(input.name, 60, true, 'Item'), photo:input.photo||'',
+        name: clean(input.name, 60, true, 'Item').replace(/\s+/g,' '), photo:input.photo||'',
         ...terms(input),
         stock: positive(input.stock),
         active: true,
@@ -88,7 +88,7 @@ export function changeRental(current, entries, input, user) {
     const stock = positive(input.stock)
     check(stock >= item.stock - available(item), 'Stock cannot be lower than the quantity currently out.')
     Object.assign(item, {
-      name: clean(input.name, 60, true, 'Item'), photo:input.photo||'',
+      name: clean(input.name, 60, true, 'Item').replace(/\s+/g,' '), photo:input.photo||'',
       ...terms(input),
       stock,
       active: input.active === true,

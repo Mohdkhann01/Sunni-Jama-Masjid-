@@ -1,4 +1,8 @@
-import { Tools } from './pages/Tools.jsx'
+import { House, HeartHandshake, Wallet, ScanLine, CircleUserRound } from 'lucide-react'
+import { useSession } from './hooks/useSession.js'
+import { Warmup } from '@/components/Recovery.jsx'
+import { lazy, Suspense } from 'react'
+const Tools = lazy(() => import('./pages/Tools.jsx').then((m) => ({ default: m.Tools })))
 import { Community } from './pages/Community.jsx'
 import { Ledger } from '@/pages/admin/Ledger.jsx'
 import { useEffect, useState } from 'react'
@@ -26,8 +30,13 @@ export function App() {
     if (data && page === 'settings' && location.hash === '#razorpay')
       document.getElementById('razorpay')?.scrollIntoView({ block: 'center' })
   }, [data])
-  const { data: showcase = [] } = useData('showcase', revision)
+  const {
+    data: showcase = [],
+    loading: showcaseLoading,
+    error: showcaseError,
+  } = useData('showcase', revision)
   const params = new URLSearchParams(location.search)
+  useSession(data?.user)
   const review = params.has('review')
   const checkout = params.has('month') || params.has('rent') || params.has('due')
   const Page =
@@ -49,57 +58,69 @@ export function App() {
     }[page] || Ledger
   return (
     <>
-      <div className="vtop">
-        <a href="/guide.html">{t('Prayer & calendar', 'नमाज़ और कैलेंडर')}</a>
-        <button
-          onClick={() => {
-            localStorage.setItem('sjm-language', localStorage.getItem('sjm-language') === 'ur' ? 'en' : 'ur')
-            location.reload()
-          }}
-        >
-          اردو / EN
-        </button>
-        <button
-          onClick={() => {
-            document.body.dataset.dark = document.body.dataset.dark === 'yes' ? 'no' : 'yes'
-            localStorage.setItem('theme', document.body.dataset.dark)
-          }}
-        >
-          ◐ {t('Theme', 'थीम')}
-        </button>
-      </div>
-      <Header
-        data={data && { ...data, org: { ...data.org, logo: showcase.find((x) => x.kind === 'brand')?.logo } }}
-      />
-      {data?.user && (
-        <div className="sjbar">
-          {[
-            ['tools', t('Workspace', 'प्रबंधन')],
-            ['pay', t('Pay', 'भुगतान')],
-            ['donate', t('Donate', 'दान')],
-            [
-              'pay?review',
-              data.user.role === 'admin' || data.user.rights?.includes('review')
-                ? t('Confirm payments', 'भुगतान की पुष्टि')
-                : t('Payment status', 'भुगतान की स्थिति'),
-            ],
-            ['guide', t('Namaz & Zakat', 'नमाज़ और ज़कात')],
-            ...(data.user.role === 'admin'
-              ? [
-                  ['receipts?new', 'Manual entry'],
-                  ['settings', 'Settings'],
-                ]
-              : []),
-          ].map(([k, label]) => (
-            <a
-              key={k}
-              href={'/' + k.replace(/^([a-z-]+)/, '$1.html')}
-              aria-current={(page === 'pay' && review ? 'pay?review' : page) === k ? 'page' : undefined}
+      {page !== 'index' && (
+        <>
+          {' '}
+          <div className="vtop">
+            <a href="/guide.html">{t('Prayer & calendar', 'नमाज़ और कैलेंडर')}</a>
+            <button
+              onClick={() => {
+                localStorage.setItem(
+                  'sjm-language',
+                  localStorage.getItem('sjm-language') === 'ur' ? 'en' : 'ur'
+                )
+                location.reload()
+              }}
             >
-              {label}
-            </a>
-          ))}
-        </div>
+              اردو / EN
+            </button>
+            <button
+              onClick={() => {
+                document.body.dataset.dark = document.body.dataset.dark === 'yes' ? 'no' : 'yes'
+                localStorage.setItem('theme', document.body.dataset.dark)
+              }}
+            >
+              ◐ {t('Theme', 'थीम')}
+            </button>
+          </div>
+          <Header
+            data={
+              data && { ...data, org: { ...data.org, logo: showcase.find((x) => x.kind === 'brand')?.logo } }
+            }
+          />
+          {data?.user && (
+            <div className="sjbar">
+              {[
+                ['tools', t('Workspace', 'प्रबंधन')],
+                ['pay', t('Pay', 'भुगतान')],
+                ['donate', t('Donate', 'दान')],
+                [
+                  (data.user.role === 'admin' && !data.user.delegated) || data.user.rights?.includes('review')
+                    ? 'pay?review'
+                    : 'pay#mine',
+                  (data.user.role === 'admin' && !data.user.delegated) || data.user.rights?.includes('review')
+                    ? t('Earlier requests', 'पुराने अनुरोध')
+                    : t('My receipts', 'मेरी रसीदें'),
+                ],
+                ['guide', t('Namaz & Zakat', 'नमाज़ और ज़कात')],
+                ...(data.user.role === 'admin' && !data.user.delegated
+                  ? [
+                      ['receipts?new', t('Manual entry', 'मैन्युअल एंट्री')],
+                      ['settings', t('Settings', 'सेटिंग्स')],
+                    ]
+                  : []),
+              ].map(([k, label]) => (
+                <a
+                  key={k}
+                  href={'/' + k.replace(/^([a-z-]+)/, '$1.html')}
+                  aria-current={(page === 'pay' && review ? 'pay?review' : page) === k ? 'page' : undefined}
+                >
+                  {label}
+                </a>
+              ))}
+            </div>
+          )}
+        </>
       )}
       {error ? (
         <main className="wrap stack">
@@ -118,30 +139,45 @@ export function App() {
         !data.user && page !== 'verify' && page !== 'index' && page !== 'guide' ? (
           <Login data={data} />
         ) : (
-          <Page {...{ data: { ...data, showcase }, range, setRange, refresh }} />
+          <Suspense fallback={<Warmup />}>
+            <Page
+              {...{ data: { ...data, showcase, showcaseLoading, showcaseError }, range, setRange, refresh }}
+            />
+          </Suspense>
         )
       ) : (
         <main aria-busy={loading} className="wrap loading">
           <img src="/mark.svg" alt={t('Loading', 'लोड हो रहा है')} width="64" />
+          <Warmup />
         </main>
       )}
       <Footer data={data} />
-      <div className="vbottom">
-        {[
-          ['/', t('Home', 'होम')],
-          ['/donate.html', t('Donate', 'दान')],
-          ['/pay.html', t('Pay', 'भुगतान')],
-          ['/verify.html', t('Verify', 'जाँच')],
-          [
-            data?.user ? '/tools.html' : '/login.html',
-            data?.user ? t('Account', 'खाता') : t('Login', 'लॉग इन'),
-          ],
-        ].map(([url, title]) => (
-          <a key={url} href={url}>
-            {title}
-          </a>
-        ))}
-      </div>
+      {page !== 'index' && (
+        <nav className="vbottom" aria-label={t('Menu', 'मेन्यू')}>
+          {[
+            ['/', t('Home', 'होम')],
+            ['/donate.html', t('Donate', 'दान')],
+            ['/pay.html', t('Pay', 'भुगतान')],
+            ['/verify.html', t('Verify', 'जाँच')],
+            [
+              data?.user ? '/tools.html' : '/login.html',
+              data?.user ? t('Account', 'खाता') : t('Login', 'लॉग इन'),
+            ],
+          ].map(([url, title], index) => {
+            const Icon = [House, HeartHandshake, Wallet, ScanLine, CircleUserRound][index]
+            return (
+              <a
+                key={url}
+                href={url}
+                aria-current={url === (page === 'index' ? '/' : '/' + page + '.html') ? 'page' : undefined}
+              >
+                <Icon size={19} aria-hidden="true" />
+                {title}
+              </a>
+            )
+          })}
+        </nav>
+      )}
     </>
   )
 }

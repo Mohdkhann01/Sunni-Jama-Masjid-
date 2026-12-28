@@ -1,5 +1,5 @@
 import { can } from './access.js'
-import { balance } from '../routes/community.js'
+import { balances } from '../routes/community.js'
 import { clean, localTime } from '../domain/accounts.js'
 import { limit } from '../middleware/rateLimit.js'
 
@@ -65,8 +65,8 @@ export function assistant(app, db) {
         .toArray()
       const owners = new Set()
       let total = 0
-      for (const d of rows) {
-        const { outstanding } = await balance(db, d)
+      for (const d of await balances(db, rows)) {
+        const { outstanding } = d
         if (outstanding > 0) {
           owners.add(d.owner)
           total += outstanding

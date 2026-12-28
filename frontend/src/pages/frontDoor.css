@@ -1,0 +1,863 @@
+#frontdoor
+  :where(
+    header,
+    nav,
+    nav a,
+    .hero,
+    .login,
+    .brand,
+    .brand img,
+    .copy,
+    form,
+    input,
+    select,
+    label,
+    .field,
+    .tag,
+    h1,
+    p,
+    .action,
+    .tabs,
+    .cards,
+    section,
+    h2,
+    .wrap
+  ) {
+  all: revert;
+  box-sizing: border-box;
+  font-family: inherit;
+  color: inherit;
+  margin: 0;
+}
+#frontdoor .wrap {
+  width: 86%;
+  max-width: 1390px;
+  margin-inline: auto;
+}
+#frontdoor nav a:after {
+  display: none;
+}
+#frontdoor nav a:first-child:after {
+  display: block;
+}
+#frontdoor input:not([type='checkbox']),
+#frontdoor select {
+  border: 0;
+  padding: 0;
+  height: 100%;
+  min-height: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-size: inherit;
+}
+#frontdoor .field select {
+  padding: 0 45px 0 52px;
+}
+
+#frontdoor * {
+  box-sizing: border-box;
+}
+#frontdoor {
+  margin: 0;
+  background: #f6f8f7;
+  color: #102923;
+  font: 16px DM;
+  --mint: #87f3c0;
+  --green: #007451;
+}
+#frontdoor button,
+#frontdoor input,
+#frontdoor select {
+  font: inherit;
+  color: inherit;
+  border: none;
+  background: none;
+  padding: 0;
+}
+#frontdoor button,
+#frontdoor select,
+#frontdoor a {
+  cursor: pointer;
+}
+#frontdoor a {
+  color: inherit;
+  text-decoration: none;
+}
+#frontdoor svg {
+  width: 21px;
+  height: 21px;
+  flex: none;
+}
+#frontdoor .wrap {
+  width: 86%;
+  max-width: 1390px;
+  margin: auto;
+}
+#frontdoor header,
+#frontdoor nav,
+#frontdoor a,
+#frontdoor button,
+#frontdoor .flex,
+#frontdoor .brand,
+#frontdoor .tabs,
+#frontdoor .field,
+#frontdoor .spread {
+  display: flex;
+  align-items: center;
+}
+#frontdoor header,
+#frontdoor .spread {
+  justify-content: space-between;
+}
+#frontdoor .hero {
+  color: white;
+  position: relative;
+  isolation: isolate;
+  background: #031d1d;
+  overflow: hidden;
+}
+#frontdoor .hero:before,
+#frontdoor .hero:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+#frontdoor .hero:before {
+  background: url(/assets/ruaza.webp) center 47% / cover;
+  left: 25%;
+  mask-image: linear-gradient(90deg, transparent, black 32%);
+}
+#frontdoor .hero:after {
+  background:
+    linear-gradient(180deg, #02111fbd, transparent 31%, transparent 63%, #001f21be),
+    linear-gradient(90deg, #04231ffe 0%, #04231fcb 28%, #04231f18 61%, #0811301c);
+}
+#frontdoor header {
+  height: 94px;
+  border-bottom: 1px solid #ffffff42;
+}
+#frontdoor .brand {
+  gap: 12px;
+  font-weight: 700;
+  letter-spacing: -0.6px;
+  font-size: 20px;
+}
+#frontdoor .brand img {
+  filter: brightness(0) invert(1);
+  width: 42px;
+}
+#frontdoor .brand small {
+  display: block;
+  font-size: 12px;
+  letter-spacing: 0.2px;
+  color: #cce1dc;
+  margin-top: 3px;
+  font-weight: 450;
+}
+#frontdoor nav {
+  gap: 34px;
+  font-size: 15px;
+  font-weight: 550;
+}
+#frontdoor nav a:first-child {
+  position: relative;
+  color: var(--mint);
+}
+#frontdoor nav a:first-child:after {
+  content: '';
+  position: absolute;
+  bottom: -14px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--mint);
+}
+#frontdoor header button {
+  font-weight: 600;
+  gap: 8px;
+}
+#frontdoor .login {
+  font-size: 15px;
+  background: white;
+  color: #112b25;
+  border-radius: 50px;
+  padding: 13px 22px;
+}
+#frontdoor .mobile {
+  display: none;
+}
+#frontdoor .language {
+  margin-right: 26px;
+  font-size: 14px;
+}
+#frontdoor .copy {
+  padding: 95px 0 158px;
+}
+#frontdoor .tag {
+  color: var(--mint);
+  font-size: 13px;
+  letter-spacing: 2.4px;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 650;
+}
+#frontdoor .tag svg {
+  width: 18px;
+}
+#frontdoor h1 {
+  font-size: clamp(74px, 7.7vw, 135px);
+  line-height: 0.97;
+  letter-spacing: -0.067em;
+  margin: 23px 0 26px;
+  font-weight: 610;
+}
+#frontdoor h1 span {
+  color: var(--mint);
+}
+#frontdoor p {
+  line-height: 1.55;
+  margin: 0;
+  color: #dae8e3;
+  font-size: 19px;
+  max-width: 440px;
+}
+#frontdoor .action {
+  margin-top: -88px;
+  background: white;
+  border-radius: 24px;
+  position: relative;
+  box-shadow:
+    0 15px 50px #143f3210,
+    0 2px 6px #0e372309;
+  padding: 0 38px;
+}
+#frontdoor .tabs {
+  gap: 40px;
+  border-bottom: 1px solid #dfe6e2;
+}
+#frontdoor .tabs button {
+  height: 77px;
+  position: relative;
+  gap: 10px;
+  color: #586962;
+  font-weight: 600;
+  font-size: 17px;
+}
+#frontdoor .tabs button[aria-pressed='true'] {
+  color: var(--green);
+}
+#frontdoor .tabs button[aria-pressed='true']:after {
+  content: '';
+  height: 3px;
+  background: var(--green);
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+}
+#frontdoor .tabs button:hover,
+#frontdoor nav a:hover {
+  color: #22bc86;
+}
+#frontdoor form {
+  display: grid;
+  grid-template-columns: 1.12fr 1fr 0.79fr;
+  gap: 26px;
+  padding: 29px 0 34px;
+  align-items: end;
+}
+#frontdoor label {
+  font-size: 14px;
+  font-weight: 650;
+}
+#frontdoor .field {
+  position: relative;
+  border: 1px solid #d5dfda;
+  border-radius: 12px;
+  padding: 0 18px;
+  margin-top: 9px;
+  gap: 12px;
+  height: 60px;
+  white-space: nowrap;
+  font-size: 17px;
+  font-weight: 500;
+}
+#frontdoor .field svg {
+  color: #447466;
+}
+#frontdoor .field:focus-within {
+  outline: 2px solid #079b6d;
+}
+#frontdoor .field select,
+#frontdoor input {
+  width: 100%;
+  min-width: 0;
+  outline: none;
+  appearance: none;
+}
+#frontdoor .field select {
+  position: absolute;
+  inset: 0;
+  padding: 0 45px 0 52px;
+}
+#frontdoor .field span {
+  flex: 1;
+}
+#frontdoor .submit {
+  background: #007952;
+  color: white;
+  height: 60px;
+  border-radius: 12px;
+  gap: 19px;
+  justify-content: center;
+  font-weight: 650;
+  font-size: 17px;
+}
+#frontdoor .submit:hover {
+  background: #00553b;
+}
+#frontdoor .wide {
+  grid-column: span 2;
+}
+#frontdoor section {
+  padding: 78px 0 70px;
+}
+#frontdoor .label {
+  color: #04734e;
+  letter-spacing: 2px;
+  font-weight: 700;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#frontdoor .label:before {
+  content: '';
+  background: #058860;
+  width: 26px;
+  height: 2px;
+}
+#frontdoor h2 {
+  font-size: 44px;
+  letter-spacing: -2.2px;
+  margin: 10px 0 0;
+  font-weight: 600;
+}
+#frontdoor .spread a {
+  gap: 10px;
+  color: #007451;
+  font-weight: 650;
+}
+#frontdoor .cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin-top: 32px;
+}
+#frontdoor .cards a {
+  background: white;
+  border: 1px solid #dde6e1;
+  border-radius: 18px;
+  padding: 25px;
+  gap: 18px;
+  font-size: 21px;
+  font-weight: 620;
+  letter-spacing: -0.6px;
+  text-align: left;
+}
+#frontdoor .cards small {
+  display: block;
+  font-weight: 400;
+  color: #63746b;
+  font-size: 15px;
+  margin-top: 6px;
+  letter-spacing: 0;
+}
+#frontdoor .cards a > svg {
+  margin-left: auto;
+}
+#frontdoor .cards i {
+  height: 55px;
+  width: 55px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  background: #e4f6ef;
+  color: #007652;
+}
+#frontdoor .cards i svg {
+  width: 26px;
+  height: 26px;
+}
+#frontdoor .cards a + a i {
+  color: #ab453c;
+  background: #fff0ec;
+}
+@media (max-width: 1080px) {
+  #frontdoor nav {
+    gap: 15px;
+  }
+  #frontdoor .language {
+    display: none;
+  }
+  #frontdoor .wrap {
+    width: 91%;
+  }
+  #frontdoor form {
+    gap: 14px;
+  }
+  #frontdoor .action {
+    padding: 0 24px;
+  }
+}
+@media (max-width: 840px) {
+  #frontdoor .wrap {
+    width: 90%;
+  }
+  #frontdoor header {
+    height: 74px;
+  }
+  #frontdoor .brand {
+    font-size: 16px;
+    gap: 8px;
+  }
+  #frontdoor .brand img {
+    width: 33px;
+  }
+  #frontdoor .brand small {
+    font-size: 10px;
+  }
+  #frontdoor .login {
+    font-size: 13px;
+    padding: 9px 15px;
+  }
+  #frontdoor .login svg,
+  #frontdoor nav {
+    display: none;
+  }
+  #frontdoor .mobile {
+    display: flex;
+    margin-left: 15px;
+  }
+  #frontdoor nav.open {
+    display: flex;
+    position: absolute;
+    top: 70px;
+    z-index: 5;
+    background: #06362f;
+    padding: 25px;
+    flex-direction: column;
+    border-radius: 15px;
+    right: 5%;
+    gap: 26px;
+  }
+  #frontdoor .hero:before {
+    left: 0;
+    background-position: 26% top;
+    background-size: cover;
+    mask-image: none;
+  }
+  #frontdoor .hero:after {
+    background: linear-gradient(#03111eee, transparent 34%, #021e1dcc 59%, #042b25 96%);
+  }
+  #frontdoor .copy {
+    padding: 167px 0 101px;
+  }
+  #frontdoor .tag {
+    font-size: 10px;
+    letter-spacing: 1.6px;
+    gap: 6px;
+  }
+  #frontdoor h1 {
+    font-size: clamp(46px, 14vw, 74px);
+    margin: 12px 0 16px;
+  }
+  #frontdoor p {
+    font-size: 15px;
+    max-width: 330px;
+  }
+  #frontdoor .action {
+    padding: 0 17px;
+    border-radius: 19px;
+    margin-top: -66px;
+  }
+  #frontdoor .tabs {
+    gap: 0;
+    justify-content: space-between;
+  }
+  #frontdoor .tabs button {
+    height: 62px;
+    font-size: 13px;
+    gap: 5px;
+  }
+  #frontdoor .tabs svg {
+    width: 17px;
+  }
+  #frontdoor .tabs button .long-label {
+    display: none;
+  }
+  #frontdoor form {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    padding: 19px 0 20px;
+  }
+  #frontdoor .wide {
+    grid-column: auto;
+  }
+  #frontdoor .submit,
+  #frontdoor .field {
+    height: 50px;
+    font-size: 16px;
+  }
+  #frontdoor .field {
+    margin-top: 6px;
+  }
+  #frontdoor label {
+    font-size: 13px;
+  }
+  #frontdoor section {
+    padding: 42px 0;
+  }
+  #frontdoor .label {
+    font-size: 10px;
+  }
+  #frontdoor .spread {
+    display: block;
+  }
+  #frontdoor .spread a {
+    font-size: 14px;
+    margin-top: 10px;
+  }
+  #frontdoor h2 {
+    font-size: 30px;
+    letter-spacing: -1.3px;
+  }
+  #frontdoor .cards {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    margin-top: 20px;
+  }
+  #frontdoor .cards a {
+    padding: 16px;
+    gap: 12px;
+    font-size: 17px;
+  }
+  #frontdoor .cards small {
+    font-size: 12px;
+  }
+  #frontdoor .cards i {
+    width: 42px;
+    height: 42px;
+  }
+  #frontdoor .cards i svg {
+    width: 22px;
+  }
+}
+#frontdoor {
+  font-family: DM, Hindi, sans-serif;
+  overflow-wrap: anywhere;
+}
+#frontdoor .wrap {
+  margin-inline: auto;
+}
+#frontdoor header {
+  position: relative;
+  z-index: 3;
+}
+#frontdoor header .brand img.custom {
+  filter: none;
+  max-height: 48px;
+  object-fit: contain;
+}
+#frontdoor .hero .copy {
+  position: relative;
+  z-index: 1;
+}
+#frontdoor .action {
+  scroll-margin-top: 20px;
+  z-index: 2;
+}
+#frontdoor .short-label {
+  display: none;
+}
+#frontdoor .prefs {
+  position: absolute;
+  top: 84%;
+  inset-inline-end: 0;
+  background: white;
+  color: #083d32;
+  padding: 15px;
+  border-radius: 16px;
+  box-shadow: 0 16px 40px #021e2366;
+  z-index: 10;
+}
+#frontdoor .prefs > div {
+  display: flex;
+  gap: 5px;
+}
+#frontdoor .prefs :is(a, button) {
+  padding: 9px;
+  border-radius: 7px;
+  font-size: 15px;
+}
+#frontdoor .prefs :is(a, button):hover,
+#frontdoor .prefs [aria-pressed='true'] {
+  background: #e8f7ef;
+}
+#frontdoor .cards a:hover {
+  border-color: #047757;
+}
+#frontdoor .tabs button {
+  min-height: 48px;
+}
+#frontdoor :is(input, select):focus-visible {
+  outline: 0;
+}
+#frontdoor a:focus-visible,
+#frontdoor button:focus-visible {
+  outline: 3px solid #4bce9e;
+}
+#frontdoor .field {
+  display: flex;
+}
+#frontdoor input:not([type='checkbox']) {
+  width: 100%;
+  min-width: 0;
+}
+#frontdoor .field svg {
+  pointer-events: none;
+}
+#frontdoor .field select {
+  width: 100%;
+  height: 100%;
+  appearance: none;
+}
+#frontdoor .field select option {
+  color: #14332c;
+  background: white;
+}
+#frontdoor .hero p {
+  line-height: 1.55;
+}
+#frontdoor .hero b {
+  display: block;
+  margin-bottom: 12px;
+}
+#frontdoor .tabs span {
+  pointer-events: none;
+}
+#frontdoor .hero .copy h1 {
+  color: white;
+}
+#frontdoor .hero:before,
+#frontdoor .hero:after {
+  pointer-events: none;
+}
+#frontdoor .hero:after {
+  width: auto;
+  height: auto;
+}
+
+#frontdoor .wrap.action {
+  box-sizing: border-box;
+}
+#frontdoor .wide {
+  min-width: 0;
+}
+#frontdoor form label {
+  min-width: 0;
+  display: block;
+}
+#frontdoor #accounts {
+  scroll-margin-top: 0;
+}
+body[data-page='index'] {
+  padding-bottom: 0;
+}
+main.landing {
+  background: #f6f8f7;
+}
+.landing #more-services {
+  padding-block: 44px;
+}
+.landing #more-services h2 {
+  margin: 12px 0 24px;
+}
+.landing .home-summary {
+  padding-bottom: 30px;
+}
+body[data-dark='yes'] #frontdoor .hero {
+  filter: invert(1) hue-rotate(185deg);
+}
+[dir='rtl'] #frontdoor :is(h1, h2, .label, .tag) {
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+[dir='rtl'] #frontdoor .hero:after {
+  transform: scaleX(-1);
+}
+[dir='rtl'] #frontdoor .hero:before {
+  left: 0;
+  right: 25%;
+  mask-image:linear-gradient(270deg,transparent,black 32%);
+}
+[dir='rtl'] #frontdoor .cards a > svg {
+  margin: 0;
+  margin-inline-start: auto;
+}
+@media (max-width: 1080px) {
+  #frontdoor .mobile {
+    display: flex;
+    margin-inline-start: 15px;
+  }
+}
+@media (max-width: 940px) {
+  #frontdoor nav {
+    display: none;
+  }
+  #frontdoor nav.open {
+    display: flex;
+    position: absolute;
+    top: 90%;
+    inset-inline-end: 0;
+    background: #06362f;
+    padding: 15px 20px;
+    flex-direction: column;
+    border-radius: 15px;
+    gap: 15px;
+    width: 240px;
+  }
+  #frontdoor .prefs {
+    top: calc(90% + 190px);
+    width: 240px;
+    padding: 10px;
+  }
+  #frontdoor nav a:first-child:after {
+    display: none;
+  }
+  #frontdoor .hero .copy {
+    padding-top: 185px;
+  }
+}
+@media (max-width: 840px) {
+  #frontdoor .short-label {
+    display: inline;
+  }
+  #frontdoor .tabs .long-label {
+    display: none;
+  }
+  #frontdoor .tabs button {
+    font-size: clamp(11px, 3.3vw, 14px);
+  }
+  #frontdoor .mobile {
+    margin-inline-start: 12px;
+  }
+  #frontdoor .login {
+    margin-inline-start: 6px;
+  }
+  #frontdoor .hero .copy h1 {
+    font-size: clamp(43px, 14vw, 74px);
+  }
+  [dir='rtl'] #frontdoor .hero:before {
+    right: 0;
+  }
+}
+@media (max-width: 380px) {
+  #frontdoor .brand {
+    font-size: 13px;
+    gap: 5px;
+  }
+  #frontdoor .brand img {
+    width: 26px;
+  }
+  #frontdoor .login {
+    padding: 8px 10px;
+  }
+  #frontdoor .tabs button {
+    gap: 3px;
+  }
+  #frontdoor .action {
+    padding-inline: 12px;
+  }
+}
+
+#frontdoor .brand small {
+  line-height: 1.2;
+}
+#frontdoor h1 {
+  font-family: DM, Hindi, sans-serif;
+}
+#frontdoor nav a {
+  padding: 0;
+  background: none;
+  border: 0;
+}
+#frontdoor .hero::after {
+  display: block;
+  opacity: 1;
+}
+#frontdoor .tabs button[aria-pressed='true'] {
+  background: transparent;
+}
+#frontdoor .field input {
+  appearance: textfield;
+}
+@media (min-width: 841px) and (max-width: 1080px) {
+  #frontdoor .field {
+    padding-inline: 12px;
+  }
+  #frontdoor .language {
+    display: none;
+  }
+  #frontdoor .wrap {
+    width: 91%;
+  }
+  #frontdoor form {
+    gap: 14px;
+  }
+}
+#frontdoor .label {
+  text-transform: uppercase;
+}
+#frontdoor .action {
+  border: 0;
+}
+#frontdoor .hero .brand img {
+  flex-shrink: 0;
+}
+#frontdoor .hero .prefs button {
+  color: #103a30;
+}
+#frontdoor .hero .prefs a {
+  color: #103a30;
+}
+#frontdoor .hero .prefs {
+  max-height: 40vh;
+  overflow: auto;
+}
+@media (max-width: 940px) {
+  #frontdoor nav.open,
+  #frontdoor .prefs {
+    inset-inline-end: 0;
+    width: min(260px, 90vw);
+  }
+  #frontdoor nav.open {
+    height: 180px;
+    font-size: 15px;
+    gap: 12px;
+    justify-content: center;
+  }
+  #frontdoor nav a {
+    min-height: 23px;
+  }
+  #frontdoor .prefs {
+    top: calc(90% + 180px);
+    max-height: 225px;
+  }
+}
+
+@media(max-width:840px){[dir=rtl] #frontdoor .hero:before{mask-image:none}}

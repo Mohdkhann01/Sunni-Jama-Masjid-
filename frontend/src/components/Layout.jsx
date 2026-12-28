@@ -143,16 +143,26 @@ export function Header({ data }) {
   )
 }
 export function Footer({ data }) {
+  const org = data?.org || defaults
+  const c = data?.content || {}
   return (
-    <footer>
-      <div className="wrap line">
-        <Brand org={data?.org} />
-        <span>{t('Accounts in INR · India Standard Time', 'खाते भारतीय रुपये में · भारतीय समय')}</span>
-        <a href={url(data?.user?.role === 'viewer' ? 'reports' : data?.user ? 'admin' : 'login')}>
-          <ShieldCheck size={18} />
-          {data?.user?.role === 'viewer' ? titles.reports : data?.user ? titles.admin : titles.login}
-        </a>
+    <footer className="community-footer">
+      <div className="wrap footer-grid">
+        <section><Brand org={org} /><p>{t('Community service, transparent accounts and secure payments.', 'सामुदायिक सेवा, पारदर्शी हिसाब और सुरक्षित भुगतान।')}</p></section>
+        <section><h3>{t('Quick links', 'महत्वपूर्ण लिंक')}</h3>
+          <a href="/donate.html">{t('Donate online', 'ऑनलाइन दान')}</a>
+          <a href="/pay.html">{t('Pay dues & rent', 'बकाया और किराया')}</a>
+          <a href="/verify.html">{t('Verify receipt', 'रसीद जाँचें')}</a>
+          <a href="/reports.html">{t('Accounts & reports', 'हिसाब और रिपोर्ट')}</a>
+        </section>
+        <section><h3>{t('Contact the committee', 'समिति से संपर्क')}</h3>
+          <p>{c.contactAddress || org.village}</p>
+          {c.contactPhone && <a href={'tel:' + c.contactPhone.replace(/[^+0-9]/g, '')}>{c.contactPhone}</a>}
+          {c.contactEmail && <a href={'mailto:' + c.contactEmail}>{c.contactEmail}</a>}
+          {!c.contactPhone && !c.contactEmail && <p>{t('Contact details not yet published.', 'संपर्क विवरण अभी प्रकाशित नहीं हैं।')}</p>}
+        </section>
       </div>
+      <div className="wrap footer-bottom"><span>© {new Date().getFullYear()} {org.masjid}</span><span>{t('INR · India Standard Time', 'भारतीय रुपये · भारतीय समय')}</span><a href="/login.html"><ShieldCheck size={17}/>{t('Account access', 'खाता लॉग इन')}</a></div>
     </footer>
   )
 }

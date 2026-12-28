@@ -1,5 +1,5 @@
-import {backup} from './services/books.js'
-import {schedule} from './services/registers.js'
+import { backup } from './services/books.js'
+import { schedule } from './services/registers.js'
 import 'dotenv/config'
 import { archiveMonths } from './services/monthly.js'
 import { openDb, dbError } from './db/connection.js'
@@ -72,7 +72,7 @@ try {
     archiving = true
     try {
       await schedule(db)
-      await backup(db,cfg).catch(()=>console.error("Backup failed. Check private BACKUP_DIR."))
+      await backup(db, cfg).catch(() => console.error('Backup failed. Check private BACKUP_DIR.'))
       await archiveMonths(db, cfg)
     } catch {
       console.error('Unable to archive statements. Will retry in one hour.')
@@ -80,6 +80,21 @@ try {
       archiving = false
     }
   }
+  let syncing = false
+  async function syncOrders() {
+    if (syncing) return
+    syncing = true
+    try {
+      await app.locals.reconcile()
+    } catch {
+      console.error('Payment check failed. Will retry.')
+    } finally {
+      syncing = false
+    }
+  }
+  syncOrders()
+  const syncTimer = setInterval(syncOrders, 3600000)
+  syncTimer.unref()
   archive()
   const monthlyTimer = setInterval(archive, 3600000)
   const timer = setInterval(

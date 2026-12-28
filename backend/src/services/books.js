@@ -2,13 +2,32 @@ import writeExcelFile from 'write-excel-file/node'
 import { localTime, check, clean, amountPaise } from '../domain/accounts.js'
 import { can } from './access.js'
 import { mkdir, rename, unlink, readdir } from 'node:fs/promises'
-import { createWriteStream } from 'node:fs'
+import { createWriteStream, createReadStream } from 'node:fs'
+import { createGunzip } from 'node:zlib'
+import { createHash, randomUUID } from 'node:crypto'
+import { createInterface } from 'node:readline'
 import { pipeline } from 'node:stream/promises'
 import { createGzip } from 'node:zlib'
 import { BSON } from 'mongodb'
 import { isAbsolute, join, basename } from 'node:path'
 import { bill } from '../domain/rentals.js'
 
+export async function verifyBackup(path) {
+  const input = createReadStream(path),
+    unzip = createGunzip()
+  input.on('error', (e) => unzip.destroy(e))
+  const hash = createHash('sha256')
+  let count = 0
+  const stream = createInterface({ input: input.pipe(unzip), crlfDelay: Infinity })
+  for await (const line of stream) {
+    const row = BSON.EJSON.parse(line)
+    check(typeof row.name === 'string' && row.doc && Object.hasOwn(row.doc, '_id'), 'Invalid backup')
+    hash.update(line + '\n')
+    count++
+  }
+  check(count > 0, 'Empty backup')
+  return { count, checksum: hash.digest('hex') }
+}
 export async function backup(db, cfg) {
   if (!cfg.BACKUP_DIR) return
   check(isAbsolute(cfg.BACKUP_DIR), 'Use an absolute private backup directory.')
@@ -16,15 +35,38 @@ export async function backup(db, cfg) {
   await mkdir(dir, { recursive: true, mode: 0o700 })
   const path = join(dir, 'sjm-' + localTime().slice(0, 10) + '.ndjson.gz')
   const files = await readdir(dir)
-  if (files.includes(basename(path))) return
+  const logs = db.collection('backupChecks'),
+    name = basename(path)
+  if (files.includes(name)) {
+    const previous = await logs.findOne({ _id: name })
+    const checkFile = await verifyBackup(path)
+    check(!previous || previous.checksum === checkFile.checksum, 'Backup verification failed')
+    await logs.updateOne({ _id: name }, { $set: { ...checkFile, verified: new Date() } }, { upsert: true })
+    return
+  }
+  let count = 0
+  const hash = createHash('sha256')
   async function* records() {
     for (const { name } of await db.listCollections().toArray()) {
       if (['limits', 'sessions', 'recovery'].includes(name) || name.startsWith('system.')) continue
-      for await (const doc of db.collection(name).find({})) yield BSON.EJSON.stringify({ name, doc }) + '\n'
+      for await (const doc of db.collection(name).find({})) {
+        const line = BSON.EJSON.stringify({ name, doc }) + '\n'
+        hash.update(line)
+        count++
+        yield line
+      }
     }
   }
-  await pipeline(records(), createGzip(), createWriteStream(path + '.tmp', { mode: 0o600 }))
-  await rename(path + '.tmp', path)
+  const tmp = path + '.' + randomUUID() + '.tmp'
+  try {
+    await pipeline(records(), createGzip(), createWriteStream(tmp, { mode: 0o600, flags: 'wx' }))
+    const verified = await verifyBackup(tmp)
+    check(verified.count === count && verified.checksum === hash.digest('hex'), 'Backup verification failed')
+    await rename(tmp, path)
+    await logs.updateOne({ _id: name }, { $set: { ...verified, verified: new Date() } }, { upsert: true })
+  } finally {
+    await unlink(tmp).catch(() => {})
+  }
   for (const f of files
     .filter((f) => /^sjm-\d{4}-\d\d-\d\d\.ndjson\.gz$/.test(f))
     .sort()
@@ -32,6 +74,58 @@ export async function backup(db, cfg) {
     await unlink(join(dir, f))
 }
 export function books(app, db) {
+  app.get('/api/today', async (req, res) => {
+    check(req.user.role === 'admin', 'No access.', 403)
+    const today = localTime().slice(0, 10)
+    const [daily, pending, review, backup, failed, opening, flagged] = await Promise.all([
+      db
+        .collection('entries')
+        .aggregate([
+          { $match: { status: 'posted', when: { $lte: today + 'T23:59' } } },
+          {
+            $group: {
+              _id: '$type',
+              total: { $sum: '$paise' },
+              today: { $sum: { $cond: [{ $gte: ['$when', today + 'T00:00'] }, '$paise', 0] } },
+            },
+          },
+        ])
+        .toArray(),
+      db.collection('confirmations').countDocuments({ state: { $in: ['pending', 'processing'] } }),
+      db.collection('orders').countDocuments({ needsReview: true }),
+      db.collection('backupChecks').findOne({}, { sort: { verified: -1 } }),
+      db
+        .collection('journal')
+        .countDocuments({
+          path: '/login',
+          actor: req.user._id,
+          status: 401,
+          at: { $gte: new Date(Date.now() - 86400000) },
+        }),
+      db
+        .collection('registers')
+        .find({ deleted: false, kind: 'opening', date: { $lte: today } }, { projection: { amount: 1 } })
+        .toArray(),
+      db
+        .collection('orders')
+        .find({ needsReview: true }, { projection: { _id: 1 } })
+        .limit(10)
+        .toArray(),
+    ])
+    const row = (k) => daily.find((x) => x._id === k) || { today: 0, total: 0 }
+    res.json({
+      today,
+      income: row('income').today,
+      expense: row('expense').today,
+      balance:
+        opening.reduce((n, r) => n + amountPaise(r.amount), 0) + row('income').total - row('expense').total,
+      flagged: flagged.map((r) => r._id),
+      pending,
+      review,
+      failed,
+      backup: backup?.verified,
+    })
+  })
   app.get('/api/alerts', async (req, res) => {
     const u = req.user,
       admin = can(u, 'houses'),
@@ -81,14 +175,12 @@ export function books(app, db) {
           (await db.collection('confirmations').countDocuments({ state: 'pending' })) +
           ' payments awaiting review',
       })
-    const failures = await db
-      .collection('journal')
-      .countDocuments({
-        path: '/login',
-        actor: u._id,
-        status: 401,
-        at: { $gte: new Date(Date.now() - 86400000) },
-      })
+    const failures = await db.collection('journal').countDocuments({
+      path: '/login',
+      actor: u._id,
+      status: 401,
+      at: { $gte: new Date(Date.now() - 86400000) },
+    })
     if (failures >= 3)
       messages.push({ message: failures + ' failed sign-ins in 24 hours. Review your sessions.' })
     res.json(messages)

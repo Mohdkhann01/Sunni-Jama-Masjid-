@@ -30,6 +30,7 @@ export function configureHTTP(app, cfg) {
           defaultSrc: ["'self'"],
           scriptSrc: ["'self'", 'https://checkout.razorpay.com'],
           objectSrc: ["'none'"],
+          formAction: ["'self'"],
           baseUri: ["'none'"],
           frameAncestors: ["'none'"],
           frameSrc: ['https://*.razorpay.com'],
@@ -44,6 +45,10 @@ export function configureHTTP(app, cfg) {
       referrerPolicy: { policy: 'no-referrer' },
     })
   )
+  app.use((_req, res, next) => {
+    res.set('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()')
+    next()
+  })
   app.use('/api', (_req, res, next) => {
     res.set('Cache-Control', 'no-store')
     next()
@@ -77,6 +82,18 @@ export function attachSession(app, db, cfg, { cookie, origin, secure }) {
         403
       )
       check(req.body && typeof req.body === 'object' && !Array.isArray(req.body))
+      const pending = [[req.body, 0]]
+      while (pending.length) {
+        const [item, depth] = pending.pop()
+        check(depth <= 12, 'Request nesting too deep.')
+        for (const k of Object.keys(item)) {
+          check(
+            !k.startsWith('$') && !k.includes('.') && !['__proto__', 'constructor', 'prototype'].includes(k),
+            'Invalid field name.'
+          )
+          if (item[k] && typeof item[k] === 'object') pending.push([item[k], depth + 1])
+        }
+      }
     }
     const token = (req.get('Cookie') || '')
       .split(/;\s*/)
@@ -85,7 +102,24 @@ export function attachSession(app, db, cfg, { cookie, origin, secure }) {
     if (token && /^[a-f0-9]{64}$/.test(token)) {
       req.sessionId = digest(token)
       const s = await sessions.findOne({ _id: req.sessionId, expireAt: { $gt: new Date() } })
-      if (s) req.user = await users.findOne({ _id: s.name, active: true, version: s.version })
+      if (s) {
+        const user = await users.findOne({ _id: s.name, active: true, version: s.version })
+        if (user && (user.role === 'admin' || user.rights?.length)) {
+          const now = Date.now()
+          const seen = s.lastActive || s.created || new Date(+s.expireAt - 8 * 3600000)
+          if (now - seen >= 1800000) {
+            await sessions.deleteOne({ _id: s._id, lastActive: s.lastActive ?? null })
+            res.set('X-SJM-Session', 'expired')
+          } else {
+            req.user = user
+            // Background reads and polling cannot keep privileged sessions alive.
+            if (req.get('x-sjm-active') === '1' && now - seen >= 60000) {
+              await sessions.updateOne({ _id: s._id }, { $max: { lastActive: new Date(now) } })
+            }
+          }
+        } else req.user = user
+      }
+      if (!req.user) res.set('X-SJM-Session', 'expired')
     }
     next()
   })

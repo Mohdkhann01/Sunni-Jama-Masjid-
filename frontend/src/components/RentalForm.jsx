@@ -1,3 +1,4 @@
+import { CollectionQR } from './CollectionQR.jsx'
 import { Photo } from './Photo.jsx'
 import { requestId } from '@/utils/requestId.js'
 import { useData } from '@/hooks/useData.js'
@@ -104,7 +105,8 @@ export function RentalForm({ action, fund, actions, item, loan, close, done, dat
         {issue && (
           <div className="columns">
             <label>
-              Deposit held separately ₹<input name="deposit" type="number" min="1" step=".01" />
+              Deposit held separately ₹
+              <input disabled={!!data.user?.delegated} name="deposit" type="number" min="1" step=".01" />
             </label>
             <label>
               Late fee per day ₹<input name="lateFee" type="number" min="1" step=".01" />
@@ -134,7 +136,7 @@ export function RentalForm({ action, fund, actions, item, loan, close, done, dat
             <label>
               Additional damage charge ₹<input type="number" min="1" step=".01" name="damage" />
             </label>
-            {loan.deposit > 0 && (
+            {loan.deposit > 0 && !data.user?.delegated && (
               <label className="check-row">
                 <input type="checkbox" name="depositReturned" />
                 Deposit returned on final return
@@ -290,9 +292,10 @@ export function RentalForm({ action, fund, actions, item, loan, close, done, dat
                   ))}
                 </Select>
               </label>
+              {mode === 'QR code' && <CollectionQR />}
               <label>
                 {t('Reference', 'संदर्भ')}
-                <input name="ref" maxLength="65" required={!['Cash', 'Other'].includes(mode)} />
+                <input key={mode} name="ref" maxLength="65" required={!['Cash', 'Other'].includes(mode)} />
               </label>
             </div>
             {loan.phone && <Consent checked={consent} onChange={agree} />}

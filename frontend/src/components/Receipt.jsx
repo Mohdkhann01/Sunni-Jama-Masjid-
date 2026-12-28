@@ -111,11 +111,25 @@ export function Receipt({ entry, close, download, user, changed = () => {} }) {
       )}
       <Notice error>{error}</Notice>
       <div className="controls">
-          <a className="btn" href={'/api/copy/'+encodeURIComponent(e.id)+'/pdf?format=thermal'}>80 mm PDF</a>
-          <button type="button" className="btn primary" onClick={pdf} disabled={busy}>
-            <Download />
-            PDF
-          </button>
+        <button
+          type="button"
+          className="btn outline"
+          disabled={busy}
+          onClick={() =>
+            perform(async () =>
+              saveBlob(
+                await api('copy/' + encodeURIComponent(e.id) + '/pdf?format=thermal'),
+                e.id + '-80mm.pdf'
+              )
+            )
+          }
+        >
+          80 mm PDF
+        </button>
+        <button type="button" className="btn primary" onClick={pdf} disabled={busy}>
+          <Download />
+          PDF
+        </button>
         <button className="btn outline" onClick={() => window.print()}>
           <Printer />
           {t('Print', 'प्रिंट')}
@@ -137,12 +151,18 @@ export function Receipt({ entry, close, download, user, changed = () => {} }) {
             {t('Open WhatsApp', 'WhatsApp खोलें')}
           </a>
         )}
-        {user?.role === 'admin' && !voided && e.mode !== 'Razorpay' && (
-          <button className="btn soft-red" onClick={() => toggle(!cancel)}>
-            <FileX />
-            {t('Void', 'रद्द करें')}
-          </button>
-        )}
+        {user?.role === 'admin' &&
+          !user.delegated &&
+          !e.registerId &&
+          !e.fieldCash &&
+          !e.aidPayment &&
+          !voided &&
+          e.mode !== 'Razorpay' && (
+            <button className="btn soft-red" onClick={() => toggle(!cancel)}>
+              <FileX />
+              {t('Void', 'रद्द करें')}
+            </button>
+          )}
       </div>
       {!voided && e.phone && e.consent && !e.test && (
         <Notice>

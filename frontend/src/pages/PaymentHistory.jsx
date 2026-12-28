@@ -72,7 +72,7 @@ export function PaymentHistory({ data }) {
       <Notice>
         {admin
           ? 'Verify the money received against your cash or bank records. Confirm here only once. Do not create a second manual entry.'
-          : 'Manual submissions are pending until checked by the committee. Do not pay again. Razorpay receipts appear under My receipts.'}
+          : 'This list shows earlier manual requests. New online payments use Razorpay. Open Receipts for automatic receipts.'}
       </Notice>
       {!admin && (
         <div className="flowlinks">
@@ -114,14 +114,16 @@ export function PaymentHistory({ data }) {
                 </a>
               )}
               {r.ref && <strong>Reference · {r.ref}</strong>}
-              <div className="controls">
-                <button disabled={busy} className="btn primary" onClick={() => decide(r, 'confirm')}>
-                  Confirm received & issue receipt
-                </button>
-                <button className="btn soft-red" disabled={busy} onClick={() => decide(r, 'reject')}>
-                  Reject
-                </button>
-              </div>
+              {data.user.role === 'admin' && (
+                <div className="controls">
+                  <button disabled={busy} className="btn primary" onClick={() => decide(r, 'confirm')}>
+                    Confirm received & issue receipt
+                  </button>
+                  <button className="btn soft-red" disabled={busy} onClick={() => decide(r, 'reject')}>
+                    Reject
+                  </button>
+                </div>
+              )}
             </>
           )}
           {r.reason && <p>Reason · {r.reason}</p>}

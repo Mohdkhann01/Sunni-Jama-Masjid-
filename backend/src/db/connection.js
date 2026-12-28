@@ -32,12 +32,35 @@ export async function ensure(db) {
   await Promise.all([
     db.collection('confirmations').createIndex({ slot: 1 }, { unique: true, sparse: true }),
     db.collection('confirmations').createIndex({ reference: 1 }, { unique: true, sparse: true }),
-    db.collection('registers').createIndex({slot:1},{unique:true,sparse:true}),
-    entries.createIndex({manualRefund:1},{unique:true,sparse:true}),
+    db.collection('registers').createIndex({ slot: 1 }, { unique: true, sparse: true }),
+    entries.createIndex({ manualRefund: 1 }, { unique: true, sparse: true }),
+    entries.createIndex({ dueId: 1, status: 1 }, { sparse: true }),
     entries.createIndex({ id: 1 }, { unique: true }),
+    db
+      .collection('houses')
+      .createIndex(
+        { labelKey: 1 },
+        { unique: true, partialFilterExpression: { labelKey: { $type: 'string' }, active: true } }
+      ),
+    db.collection('orders').createIndex({ payer: 1, createdAt: -1 }),
+    db.collection('orders').createIndex({ checkedAt: 1, createdAt: 1 }),
+    db.collection('journal').createIndex({ actor: 1, at: -1 }),
+    db.collection('dues').createIndex({ owner: 1, month: 1 }),
+    entries.createIndex({ orderId: 1 }, { sparse: true }),
+    entries.createIndex({ originalId: 1 }, { sparse: true }),
+    entries.createIndex(
+      { transferRef: 1 },
+      { unique: true, partialFilterExpression: { transferRef: { $type: 'string' }, status: 'posted' } }
+    ),
     entries.createIndex({ key: 1 }, { unique: true }),
     entries.createIndex({ rentalId: 1, status: 1 }, { sparse: true }),
     entries.createIndex({ itemId: 1 }, { sparse: true }),
+    db
+      .collection('inventory')
+      .createIndex(
+        { fund: 1, nameKey: 1 },
+        { unique: true, partialFilterExpression: { nameKey: { $type: 'string' } } }
+      ),
     db.collection('inventory').createIndex({ fund: 1, name: 1 }, { unique: true }),
     db.collection('inventory').createIndex({ 'loans.id': 1 }, { sparse: true, unique: true }),
     entries.createIndex({ status: 1, when: -1, fund: 1, type: 1 }),

@@ -16,24 +16,37 @@ function Receipt({ id }) {
 function useActions(path) {
   const [rev, set] = useState(0),
     [notice, say] = useState(''),
+    [failed, fail] = useState(false),
     [busy, wait] = useState(false)
   const { data: d, error } = useData(path, rev)
   async function run(body, done) {
     if (busy) return
     wait(true)
+    fail(false)
     say('')
     try {
       const result = await api(path, body)
-      say('Saved.')
+      say(body.action === 'cash' ? 'Cash recorded. Receipt ready.' : 'Saved.')
       done?.(result)
       set((n) => n + 1)
     } catch (e) {
+      fail(true)
       say(e.message)
     } finally {
       wait(false)
     }
   }
-  return { d, run, say, notice: <Notice>{error || notice || (!d ? 'Loading…' : '')}</Notice>, busy }
+  return {
+    d,
+    run,
+    say,
+    notice: (
+      <Notice error={failed || !!error} positive={notice === 'Saved.'}>
+        {error || notice || (!d ? 'Loading…' : '')}
+      </Notice>
+    ),
+    busy,
+  }
 }
 export function Welfare() {
   const { d, run, notice, busy } = useActions('aid')
@@ -178,7 +191,7 @@ export function Welfare() {
               </div>
             </form>
           )}
-          {d.staff && c.state === 'Approved' && (
+          {d.canPay && c.state === 'Approved' && (
             <form
               className="stack-sm"
               onSubmit={(e) => {
@@ -189,7 +202,7 @@ export function Welfare() {
                   run({ action: 'pay', id: c._id, ...fields(e.currentTarget) })
               }}
             >
-              <select name="mode">{options(['Cash', 'UPI', 'Bank transfer', 'Cheque'])}</select>
+              <select name="mode">{options(['Cash', 'UPI', 'QR code', 'Bank transfer', 'Cheque'])}</select>
               <input name="ref" placeholder="Reference required except cash" />
               <button className="btn primary" disabled={busy}>
                 Record completed distribution
@@ -312,6 +325,7 @@ export function Field({ user }) {
   }
   if (!d) return notice
   const selected = d.houses.find((x) => x.owner === owner)
+  const visible = d.bills.filter((b) => b.owner === owner && b.outstanding > 0 === (state === 'Pending'))
   const total = (rows) => money(rows.reduce((s, x) => s + x.paise, 0))
   async function scan(e) {
     const file = e.target.files[0]
@@ -427,8 +441,9 @@ export function Field({ user }) {
             ))}
           </div>
           <p>
-            Keep this page open to draft offline. Only the bill identifier and amount are saved on this
-            device. Reconnect and confirm cash to post.
+            {d.admin
+              ? 'Keep this page open to save a draft. Reconnect and verify cash before posting.'
+              : 'Only an administrator can record payments. Use Pay for your own Razorpay payments.'}
           </p>
           {Object.entries(drafts).map(([id, r]) => (
             <div key={id} className="controls">
@@ -438,61 +453,61 @@ export function Field({ user }) {
               </button>
             </div>
           ))}
+          {selected && !visible.length && <Notice>No {state.toLowerCase()} bills for this household.</Notice>}
           {selected &&
-            d.bills
-              .filter((b) => b.owner === owner && b.outstanding > 0 === (state === 'Pending'))
-              .map((b) => (
-                <article className="panel stack-sm" key={b.id}>
-                  <strong>
-                    {b.month} · {b.fund} · {money(b.outstanding)} due
-                  </strong>
-                  {b.outstanding > 0 && selected.collector === user.name && (
-                    <form
-                      className="stack-sm"
-                      onSubmit={(e) => {
-                        e.preventDefault()
-                        const f = fields(e.currentTarget)
-                        if (!f.amount || +f.amount <= 0 || +f.amount > b.outstanding / 100)
-                          return say('Check amount.')
-                        const draft = {
-                          amount: f.amount,
-                          requestId: drafts[b.id]?.requestId || crypto.randomUUID(),
-                        }
-                        try {
-                          persist({ ...drafts, [b.id]: draft })
-                        } catch {
-                          return say('Device storage unavailable.')
-                        }
-                        if (e.nativeEvent.submitter.value === 'draft' || !navigator.onLine)
-                          return say('Draft saved locally. No payment posted.')
-                        if (confirm('Cash received from ' + f.party + ' for ₹' + f.amount + '?'))
-                          run({ ...f, ...draft, id: b.id, action: 'cash' }, (r) => {
-                            setReceipt(r.receipt)
-                            remove(b.id)
-                          })
-                      }}
-                    >
-                      <input name="party" placeholder="Paid by" required maxLength="75" />
-                      <input name="phone" placeholder="Mobile (optional)" inputMode="tel" />
-                      <input
-                        type="number"
-                        name="amount"
-                        required
-                        min=".01"
-                        step=".01"
-                        max={b.outstanding / 100}
-                        defaultValue={drafts[b.id]?.amount || b.outstanding / 100}
-                      />
-                      <button disabled={busy} className="btn outline" value="draft" formNoValidate>
-                        Save draft
-                      </button>
-                      <button disabled={busy} className="btn primary" value="collect">
-                        Confirm cash & issue receipt
-                      </button>
-                    </form>
-                  )}
-                </article>
-              ))}
+            visible.map((b) => (
+              <article className="panel stack-sm" key={b.id + ':' + b.outstanding}>
+                <strong>
+                  {b.month} · {b.fund} · {money(b.outstanding)} due
+                </strong>
+                {b.awaiting && <Notice>Awaiting payment confirmation. Do not collect again.</Notice>}
+                {b.outstanding > 0 && !b.awaiting && d.admin && (
+                  <form
+                    className="stack-sm"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      const f = fields(e.currentTarget)
+                      if (!f.amount || +f.amount <= 0 || +f.amount > b.outstanding / 100)
+                        return say('Check amount.')
+                      const draft = {
+                        amount: f.amount,
+                        requestId: drafts[b.id]?.requestId || crypto.randomUUID(),
+                      }
+                      try {
+                        persist({ ...drafts, [b.id]: draft })
+                      } catch {
+                        return say('Device storage unavailable.')
+                      }
+                      if (e.nativeEvent.submitter?.value === 'draft' || !navigator.onLine)
+                        return say('Draft saved locally. No payment posted.')
+                      if (confirm('Cash received from ' + f.party + ' for ₹' + f.amount + '?'))
+                        run({ ...f, ...draft, id: b.id, action: 'cash' }, (r) => {
+                          setReceipt(r.receipt)
+                          remove(b.id)
+                        })
+                    }}
+                  >
+                    <input name="party" placeholder="Paid by" required maxLength="75" />
+                    <input name="phone" placeholder="Mobile (optional)" inputMode="tel" />
+                    <input
+                      type="number"
+                      name="amount"
+                      required
+                      min=".01"
+                      step=".01"
+                      max={b.outstanding / 100}
+                      defaultValue={drafts[b.id]?.amount || b.outstanding / 100}
+                    />
+                    <button disabled={busy} className="btn outline" value="draft" formNoValidate>
+                      Save draft
+                    </button>
+                    <button disabled={busy} className="btn primary" value="collect">
+                      Confirm cash & issue receipt
+                    </button>
+                  </form>
+                )}
+              </article>
+            ))}
         </>
       )}
       {d.manager && (

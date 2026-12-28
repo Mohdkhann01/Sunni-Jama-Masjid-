@@ -1,11 +1,9 @@
-import {campaign,controls,validateImage} from '../services/registers.js'
 import { randomUUID } from 'node:crypto'
-import { check, clean, localTime, identity, parseEntry, purposes } from '../domain/accounts.js'
+import { check, clean, localTime, identity } from '../domain/accounts.js'
 import { bill } from '../domain/rentals.js'
 import { settings } from '../db/connection.js'
 import { postEntry, entryView } from '../db/ledger.js'
 import { requireAdmin } from '../middleware/security.js'
-import { limit } from '../middleware/rateLimit.js'
 import { reserve, release } from './community.js'
 
 export function confirmations(app, db) {
@@ -95,69 +93,27 @@ export function confirmations(app, db) {
         fund: r.input.fund,
         amount: r.input.paise,
         mode: r.input.mode,
-        ...(admin ? { proof:!!r.proof,party: r.input.party, phone: r.input.phone, ref: r.input.ref, payer: r.payer } : {}),
+        ...(admin
+          ? { proof: !!r.proof, party: r.input.party, phone: r.input.phone, ref: r.input.ref, payer: r.payer }
+          : {}),
       }))
     )
   })
-  app.get('/api/proof/:id',requireAdmin,async(req,res)=>{
- const r=await requests.findOne({_id:req.params.id})
- check(r?.proof,'Proof unavailable',404)
- res.type(r.proof.startsWith('data:image/png')?'png':'jpg').send(Buffer.from(r.proof.split(',')[1],'base64'))
- })
- app.post('/api/confirmations', async (req, res) => {
-    const b = req.body,
-      payer = req.user._id
-    await limit(db, 'manual-request', payer, 30)
-    const dueId = clean(b.dueId, 100),
-      rentalId = clean(b.rentalId, 40)
-    check(!(dueId && rentalId))
-    const kind = dueId ? 'House' : rentalId ? 'Rent' : 'Donation'
-    check(b.kind === kind, 'Select the correct payment page.')
-    const input = parseEntry({
-      ...b,
-      note: '',
-      type: 'income',
-      purpose: kind === 'Donation' ? b.purpose : 'Other',
-      when: localTime(),
-    })
-    check(input.phone, 'Please enter a mobile number.')
-    if (kind === 'Donation')
-      check(
-        purposes[input.fund].income.includes(input.purpose) && input.purpose !== 'Shop Rent',
-        'Select a donation purpose.'
-      )
-    check((await controls(db)).modes.includes(input.mode),'This payment method is disabled.')
-    if(kind==='Donation'&&b.campaign){
-     Object.assign(input,await campaign(db,b.campaign,input.fund))
-     check((await db.collection('registers').findOne({_id:input.campaign})).end>=localTime().slice(0,10),'Campaign closed.')
-    }
-    if (input.mode === 'Other') check(input.ref, 'Describe the payment method.')
-    const r = {
-      _id: randomUUID(),
-      state: 'pending',proof:validateImage(b.proof),
-      payer,
-      kind,
-      input,
-      dueId,
-      rentalId,
-      created: new Date(),
-      slot: JSON.stringify([payer, input.fund, kind, dueId || rentalId || input.purpose]),
-    }
-    await target(r)
-    if (['UPI', 'Bank transfer', 'Cheque'].includes(input.mode))
-      r.reference = input.mode + ':' + input.ref.replace(/\s/g, '').toUpperCase()
-    try {
-      await requests.insertOne(r)
-    } catch (e) {
-      check(
-        e.code !== 11000,
-        'A request is already pending or this reference was used. Check payment status.',
-        409
-      )
-      throw e
-    }
-    res.status(201).json({ id: r._id, state: 'pending' })
+  app.get('/api/proof/:id', requireAdmin, async (req, res) => {
+    const r = await requests.findOne({ _id: req.params.id })
+    check(r?.proof, 'Proof unavailable', 404)
+    res
+      .type(r.proof.startsWith('data:image/png') ? 'png' : 'jpg')
+      .send(Buffer.from(r.proof.split(',')[1], 'base64'))
   })
+  // Historical claims remain reviewable. New manual receipts use the admin ledger.
+  app.post('/api/confirmations', (req, res) =>
+    res
+      .status(403)
+      .json({
+        error: 'Manual submissions are closed. Use Razorpay or ask the administrator to record a payment.',
+      })
+  )
   app.post('/api/confirmations/:id', requireAdmin, async (req, res) => {
     const _id = req.params.id,
       by = req.user._id

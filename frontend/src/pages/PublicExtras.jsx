@@ -13,7 +13,7 @@ export function PublicExtras({ rows = [] }) {
           <div className="vcards">
             {campaigns.map((c) => (
               <div key={c._id} className="panel stack-sm">
-                {c.photo && <img className="vcampaign" src={c.photo} alt={c.name} />}
+                {c.photo && <img loading="lazy" decoding="async" className="vcampaign" src={c.photo} alt={c.name} />}
                 <strong>
                   {c.name} · {c.fund}
                 </strong>
@@ -40,7 +40,7 @@ export function PublicExtras({ rows = [] }) {
           <div className="vcards">
             {directory.map((r) => (
               <div className="panel" key={r._id}>
-                {r.photo && <img className="vphoto" src={r.photo} alt="" />}
+                {r.photo && <img loading="lazy" decoding="async" className="vphoto" src={r.photo} alt="" />}
                 <h3>{r.name}</h3>
                 {r.designation} · {r.contact}
               </div>
@@ -65,7 +65,7 @@ export function Slides({ rows }) {
   const s = slides[i] || slides[0]
   return s ? (
     <section className="vslider">
-      <img src={s.photo} alt={s.name} />
+      <img loading="lazy" decoding="async" src={s.photo} alt={s.name} />
       <div>
         <h2>{s.name}</h2>
         {s.caption}

@@ -107,6 +107,30 @@ export function LedgerTable({
             </Select>
           )}
           <Select
+            aria-label={t('Sort', 'क्रम')}
+            onChange={(e) => {
+              const [sort, dir] = e.target.value.split(':')
+              update({ sort, dir })
+            }}
+          >
+            {['when', 'paise', 'party', 'mode', 'id'].map((k, i) =>
+              ['desc', 'asc'].map((dir) => (
+                <option key={k + dir} value={k + ':' + dir}>
+                  {
+                    [
+                      t('Date', 'तारीख'),
+                      t('Amount', 'राशि'),
+                      t('Name', 'नाम'),
+                      t('Payment method', 'भुगतान का तरीका'),
+                      'ID',
+                    ][i]
+                  }{' '}
+                  {dir === 'desc' ? '↓' : '↑'}
+                </option>
+              ))
+            )}
+          </Select>
+          <Select
             aria-label="Status"
             value={filter.status}
             onChange={(e) => update({ status: e.target.value })}

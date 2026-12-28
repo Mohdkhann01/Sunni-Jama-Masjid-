@@ -6,7 +6,7 @@ import { limit } from '../middleware/rateLimit.js'
 export const roles = {
   President: ['reports', 'review', 'audit'],
   Secretary: ['community', 'office', 'houses', 'campaigns'],
-  Treasurer: ['handover','reports', 'books', 'ledger', 'review'],
+  Treasurer: ['handover', 'reports', 'books', 'ledger', 'review'],
   Collector: ['collect'],
   'Welfare Officer': ['welfare'],
   'Rental Manager': ['rentals'],
@@ -47,7 +47,13 @@ export function access(app, db) {
         actor: req.user?._id || 'guest',
         at: new Date(),
         action: clean(typeof req.body?.action === 'string' ? req.body.action : '', 40),
-        target: typeof req.body?.id === 'string' ? req.body.id.slice(0, 100) : '',
+        target: [req.body?.kind, req.body?.id || req.body?.itemId || req.body?.requestId]
+          .filter((v) => typeof v === 'string')
+          .join(' ')
+          .slice(0, 110),
+        fields: Object.keys(req.body || {})
+          .filter((k) => !/(password|secret|token|current|code|confirm)/i.test(k))
+          .slice(0, 25),
         device: (req.get('user-agent') || '').slice(0, 120),
       }
       if (req.path === '/login' && typeof req.body?.name === 'string')
@@ -58,6 +64,36 @@ export function access(app, db) {
     }
     next()
   })
+  app.post(
+    [
+      '/api/settings',
+      '/api/users',
+      '/api/entries/:id/void',
+      '/api/record',
+      '/api/aid',
+      '/api/rentals',
+      '/api/confirmations/:id',
+    ],
+    async (req, res, next) => {
+      if (!req.user) return next()
+      const path = req.path.toLowerCase().replace(/\/$/, '')
+      const sensitive =
+        path === '/api/record'
+          ? ['archive', 'restore'].includes(req.body.action) || req.body.kind === 'gateway'
+          : path === '/api/aid'
+            ? req.body.action === 'pay'
+            : path === '/api/rentals'
+              ? req.body.action === 'cancel'
+              : true
+      if (!sensitive) return next()
+      const secret = req.body._confirm
+      delete req.body._confirm
+      check(typeof secret === 'string' && secret.length > 0, 'Confirm your password to continue.', 403)
+      await limit(db, 'reauth', req.user._id, 40)
+      check(await verify(req.user, secret), 'Password incorrect. No changes saved.', 403)
+      next()
+    }
+  )
   app.post('/api/recover', async (req, res) => {
     await limit(db, 'recover', req.ip, 5)
     const name = userName(req.body.name)
@@ -71,11 +107,24 @@ export function access(app, db) {
     await limit(db, 'redeem', req.ip, 6)
     const _id = userName(req.body.name),
       token = digest(clean(req.body.token, 100, true))
-    const u = await users.findOne({ _id, resetHash: token, expires: { $gt: new Date() } })
+    const u = await users.findOne({
+      _id,
+      active: true,
+      role: 'viewer',
+      resetHash: token,
+      expires: { $gt: new Date() },
+    })
     check(u, 'Invalid or expired reset code.', 403)
     const c = await credentials(req.body.password)
     const r = await users.updateOne(
-      { _id, resetHash: token, version: u.version },
+      {
+        _id,
+        active: true,
+        role: 'viewer',
+        expires: { $gt: new Date() },
+        resetHash: token,
+        version: u.version,
+      },
       { $set: c, $unset: { resetHash: '', expires: '' } }
     )
     check(r.modifiedCount, 'Reset expired.', 409)
@@ -123,12 +172,17 @@ export function privateAccess(app, db) {
     if (b.action === 'setup') {
       check(!u.totp)
       const t = otp(u._id)
-      await sessions.updateOne({ _id: req.sessionId }, { $set: { draft: t.secret.base32 } })
+      await sessions.updateOne(
+        { _id: req.sessionId },
+        { $set: { draft: t.secret.base32, draftAt: new Date() } }
+      )
       return res.json({ qr: await QRCode.toDataURL(t.toString()) })
     }
     if (b.action === 'enable' || b.action === 'disable') {
       const enabling = b.action === 'enable',
         s = await sessions.findOne({ _id: req.sessionId })
+      if (enabling)
+        check(s?.draftAt && Date.now() - s.draftAt < 600000, 'Setup expired. Generate a new QR code.', 409)
       const key = enabling ? s?.draft : u.totp
       check(
         key &&
@@ -182,14 +236,12 @@ export function delegated(req, res, next) {
     get = req.method === 'GET'
   const allowed =
     (get && p === '/staff' && ['reports', 'rentals', 'ledger'].some((k) => can(u, k))) ||
-    (can(u, 'ledger') && (p === '/entries' || (get && /^\/entries\/[^/]+\/pdf$/.test(p)))) ||
+    (get && can(u, 'ledger') && (p === '/entries' || (get && /^\/entries\/[^/]+\/pdf$/.test(p)))) ||
     (can(u, 'reports') && get && ['/export', '/staff/report/pdf', '/entries'].includes(p)) ||
-    (can(u, 'rentals') && (p === '/rentals' || (get && p === '/users'))) ||
-    (can(u, 'review') &&
-      ((get && (p === '/confirmations' || p.startsWith('/proof/'))) || /^\/confirmations\/[^/]+$/.test(p))) ||
-    (can(u, 'houses') &&
-      p === '/community' &&
-      (get || ['house', 'bill', 'collect'].includes(req.body?.action))) ||
+    (can(u, 'rentals') &&
+      ((p === '/rentals' && (get || req.body?.action !== 'pay')) || (get && p === '/users'))) ||
+    (can(u, 'review') && get && (p === '/confirmations' || p.startsWith('/proof/'))) ||
+    (can(u, 'houses') && p === '/community' && (get || ['house', 'bill'].includes(req.body?.action))) ||
     (can(u, 'community') && p === '/community' && req.body?.action === 'content')
   if (allowed) req.user = { ...u, role: 'admin', delegated: true }
   next()

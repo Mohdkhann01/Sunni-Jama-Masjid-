@@ -15,7 +15,7 @@ export const defaults = {
 }
 export const funds = ['masjid', 'madrasa']
 export const types = ['income', 'expense']
-export const modes = ['Cash', 'UPI', 'Bank transfer', 'Cheque', 'Other']
+export const modes = ['Cash', 'UPI', 'QR code', 'Bank transfer', 'Cheque', 'Other']
 export const purposes = {
   masjid: {
     income: [

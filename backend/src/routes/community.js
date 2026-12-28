@@ -21,6 +21,9 @@ const initial = {
   homeTitle: '',
   homeSubtitle: '',
   homeDescription: '',
+  contactAddress: '',
+  contactPhone: '',
+  contactEmail: '',
   Fajr: '',
   Dhuhr: '',
   Asr: '',
@@ -33,10 +36,29 @@ const initial = {
     'Allah ki raah mein kharch karne ki misaal ek daane se saat baaliyan ugne jaisi hai. Sadaqah se maal kam nahi hota.',
   Namaz: 'Namaz muqarrar waqt par farz hai. Namaz aur Zakat Islam ke buniyadi arkaan mein hain.',
 }
+export async function balances(db, bills) {
+  if (!bills.length) return []
+  const payments = await db
+    .collection('entries')
+    .find(
+      { dueId: { $in: bills.map((b) => b._id) }, status: 'posted' },
+      { projection: { dueId: 1, type: 1, paise: 1, id: 1 } }
+    )
+    .toArray()
+  const totals = new Map()
+  for (const row of payments) {
+    const state = totals.get(row.dueId) || { paid: 0, receipts: [] }
+    state.paid += row.type === 'income' ? row.paise : -row.paise
+    state.receipts.push(row.id)
+    totals.set(row.dueId, state)
+  }
+  return bills.map((d) => {
+    const { paid, receipts } = totals.get(d._id) || { paid: 0, receipts: [] }
+    return { ...d, paid, receipts, outstanding: d.amount - paid }
+  })
+}
 export async function balance(db, d) {
-  const rows = await db.collection('entries').find({ dueId: d._id, status: 'posted' }).toArray()
-  const paid = rows.reduce((n, e) => n + (e.type === 'income' ? e.paise : -e.paise), 0)
-  return { ...d, paid, outstanding: d.amount - paid, receipts: rows.map((e) => e.id) }
+  return (await balances(db, [d]))[0]
 }
 export async function reserve(db, id, user, input) {
   check(typeof id === 'string' && id.length < 100)
@@ -115,7 +137,7 @@ export function community(app, db, cfg) {
     res.json({
       rentals,
       profile: { fullName: req.user.fullName || '', phone: req.user.fullName ? req.user._id : '' },
-      houses: await houses.find(filter).toArray(),
+      houses: await houses.find(filter, { projection: { owner: 1, label: 1, active: 1 } }).toArray(),
       ...(admin
         ? {
             members: await db
@@ -125,12 +147,10 @@ export function community(app, db, cfg) {
               .toArray(),
           }
         : {}),
-      bills: await Promise.all(
-        bills.map(async (d) => {
-          const { lock, until, ...safe } = await balance(db, d)
-          return { ...safe, awaiting: waiting.has(d._id) }
-        })
-      ),
+      bills: (await balances(db, bills)).map(({ lock, until, ...safe }) => ({
+        ...safe,
+        awaiting: waiting.has(safe._id),
+      })),
       text: { ...initial, ...text },
       mine: (
         await entries
@@ -155,7 +175,10 @@ export function community(app, db, cfg) {
   app.post('/api/community', requireAdmin, async (req, res) => {
     const b = req.body
     if (b.action === 'content') {
-      const text = Object.fromEntries(Object.keys(initial).map((k) => [k, clean(b[k], 500)]))
+      const previous = (await content.findOne({ _id: 'guide' }))?.text || {}
+      const text = Object.fromEntries(Object.keys(initial).map((k) => [k, clean(Object.hasOwn(b, k) ? b[k] : previous[k] ?? initial[k], 500)]))
+      check(!text.contactPhone || /^\+?[0-9 ()-]{7,25}$/.test(text.contactPhone), 'Enter a valid public contact phone.')
+      check(!text.contactEmail || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text.contactEmail), 'Enter a valid public email.')
       await content.updateOne({ _id: 'guide' }, { $set: { text } }, { upsert: true })
     } else if (b.action === 'house') {
       const owner = clean(b.owner, 40, true).toLowerCase(),
@@ -164,9 +187,21 @@ export function community(app, db, cfg) {
         await db.collection('users').findOne({ _id: owner, role: 'viewer', active: true }),
         'Create or activate this viewer in Settings first.'
       )
+      const labelKey = label.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
+      if (b.active !== false) {
+        const existing = await houses.findOne({
+          _id: { $ne: owner },
+          active: true,
+          $or: [
+            { labelKey },
+            { label: { $regex: '^' + labelKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', $options: 'i' } },
+          ],
+        })
+        check(!existing, 'House label already linked. Include a distinct house number.', 409)
+      }
       await houses.updateOne(
         { _id: owner },
-        { $set: { owner, label, active: b.active !== false } },
+        { $set: { owner, label, labelKey, active: b.active !== false } },
         { upsert: true }
       )
     } else if (b.action === 'bill') {
@@ -181,7 +216,12 @@ export function community(app, db, cfg) {
       let created = 0,
         updated = 0
       for (const { owner, label } of list) {
-        if(await db.collection('registers').findOne({kind:'families',owner,fund,billing:'Exempt',deleted:false}))continue
+        if (
+          await db
+            .collection('registers')
+            .findOne({ kind: 'families', owner, fund, billing: 'Exempt', deleted: false })
+        )
+          continue
         const _id = [owner, fund, month].join(':')
         const r = await dues.updateOne(
           { _id },
@@ -243,7 +283,7 @@ export function community(app, db, cfg) {
           key || 'house:' + link.dueLock,
           req.user._id,
           identity(await settings(db)),
-          { ...link, test: cfg.RAZORPAY_KEY_ID?.startsWith('rzp_test_') || false }
+          { ...link, test: false }
         )
         return res.json({ entry: entryView(doc) })
       } finally {
