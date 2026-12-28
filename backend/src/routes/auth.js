@@ -1,3 +1,4 @@
+import { emailAuth, emailAddress } from '../services/emailAuth.js'
 import { checkCode } from '../services/access.js'
 import { check, clean, userName } from '../domain/accounts.js'
 import { credentials, digest, random, safeUser, verify } from '../utils/auth.js'
@@ -5,7 +6,7 @@ import { requireAdmin } from '../middleware/security.js'
 import { limit } from '../middleware/rateLimit.js'
 const oneHour = 3600000
 
-export function authRoutes(app, db, { cookie, options }) {
+export function authRoutes(app, db, { cookie, options }, cfg) {
   const users = db.collection('users'),
     sessions = db.collection('sessions')
   let busy = 0
@@ -18,6 +19,7 @@ export function authRoutes(app, db, { cookie, options }) {
       busy--
     }
   }
+  emailAuth(app, db, cfg, checkPassword)
   async function signIn(req, res, u) {
     const name = u._id
     if (req.sessionId) await sessions.deleteOne({ _id: req.sessionId })
@@ -59,10 +61,12 @@ export function authRoutes(app, db, { cookie, options }) {
   })
   app.post('/api/login', async (req, res) => {
     await limit(db, 'login', req.ip, 15)
-    const name = userName(req.body.name)
+    const isEmail = typeof req.body.name === 'string' && req.body.name.includes('@')
+    const name = isEmail ? emailAddress(req.body.name) : userName(req.body.name)
     await limit(db, 'login-user', name, 12)
-    const u = await users.findOne({ _id: name })
+    const u = await users.findOne(isEmail ? { verifiedEmail: name } : { _id: name })
     check((await checkPassword(u, req.body.password)) && u?.active, 'Username or password is incorrect.', 401)
+    if (u.totp && !req.body.code) return res.status(401).json({error: "Enter your authenticator code.", code: "OTP_REQUIRED"})
     await checkCode(db, u, req.body.code)
     await signIn(req, res, u)
   })
@@ -82,7 +86,7 @@ export function authRoutes(app, db, { cookie, options }) {
       const changes = await credentials(req.body.password)
       const changed = await users.updateOne(
         { _id: req.user._id, version: req.user.version },
-        { $set: changes, $unset: { resetHash: '', expires: '' } }
+        { $set: changes, $unset: { resetHash: '', expires: '', emailResetHash: '', emailResetExpiry: '', pendingEmail: '', emailProof: '', emailProofExpiry: '' } }
       )
       check(changed.modifiedCount, 'Account changed. Sign in again.', 409)
       await sessions.deleteMany({ name: req.user._id })
@@ -101,7 +105,7 @@ export function authRoutes(app, db, { cookie, options }) {
     if (typeof req.body.active === 'boolean') {
       const result = await users.updateOne(
         { _id: name, role: 'viewer' },
-        { $set: { active: req.body.active, version: random(16) }, $unset: { resetHash: '', expires: '' } }
+        { $set: { active: req.body.active, version: random(16) }, $unset: { resetHash: '', expires: '', emailResetHash: '', emailResetExpiry: '', pendingEmail: '', emailProof: '', emailProofExpiry: '' } }
       )
       check(result.matchedCount, 'Unknown viewer account.', 404)
       await sessions.deleteMany({ name })

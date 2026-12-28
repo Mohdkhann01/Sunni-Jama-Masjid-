@@ -37,7 +37,7 @@ export function Login({ data }) {
       )
     } catch (err) {
       showError(err.message)
-      if (!signup) setShowCode(true)
+      if (!signup && err.code === 'OTP_REQUIRED') setShowCode(true)
       setBusy(false)
     }
   }
@@ -67,7 +67,7 @@ export function Login({ data }) {
                   'ओटीपी की ज़रूरत नहीं है। जानकारी जाँचकर समिति आपका घर जोड़ेगी।'
                 )
               : t(
-                  'Sign in with your mobile number or existing username.',
+                  'Sign in with your mobile number, username or verified email.',
                   'मोबाइल नंबर या पुराने यूज़रनेम से लॉग इन करें।'
                 )}
           </p>
@@ -103,19 +103,18 @@ export function Login({ data }) {
             ) : (
               <>
                 <label>
-                  {t('Mobile number or username', 'मोबाइल नंबर या यूज़रनेम')}
+                  {t('Mobile number, username or verified email', 'मोबाइल नंबर या यूज़रनेम')}
                   <input
                     autoCapitalize="none"
                     spellCheck={false}
                     name="name"
                     autoComplete="username"
                     minLength={3}
-                    maxLength={40}
+                    maxLength={254}
                     required
                   />
                 </label>
                 <Secret label={t('Password', 'पासवर्ड')} name="password" login />
-                <button type="button" className="btn outline" aria-expanded={showCode} onClick={() => setShowCode(!showCode)}>{t('Authenticator / two-step verification', 'दो-चरण सत्यापन')}</button>
                 {showCode && <label>
                   {t('Authenticator code (if enabled)', 'ऑथेंटिकेटर कोड (अगर चालू है)')}
                   <input
@@ -144,6 +143,7 @@ export function Login({ data }) {
               disabled={busy}
               onClick={() => {
                 showError('')
+                setShowCode(false)
                 setSignup(!signup)
               }}
             >

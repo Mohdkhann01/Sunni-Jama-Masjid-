@@ -28,7 +28,7 @@ export function createApp(db, cfg, fetcher = fetch) {
 
   attachSession(app, db, cfg, http)
   access(app, db)
-  authRoutes(app, db, http)
+  authRoutes(app, db, http, cfg)
   app.use('/api', (req, res, next) => {
     if (
       req.user ||

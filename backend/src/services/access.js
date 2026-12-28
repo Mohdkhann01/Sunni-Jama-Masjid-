@@ -125,7 +125,7 @@ export function access(app, db) {
         resetHash: token,
         version: u.version,
       },
-      { $set: c, $unset: { resetHash: '', expires: '' } }
+      { $set: c, $unset: { resetHash: '', expires: '', emailResetHash: '', emailResetExpiry: '', pendingEmail: '', emailProof: '', emailProofExpiry: '' } }
     )
     check(r.modifiedCount, 'Reset expired.', 409)
     await sessions.deleteMany({ name: _id })
@@ -192,7 +192,7 @@ export function privateAccess(app, db) {
       )
       const result = await users.updateOne(
         { _id: u._id, version: u.version },
-        { $set: { totp: enabling ? key : null, version: random() }, $unset: { otpStep: '', resetHash: '' } }
+        { $set: { totp: enabling ? key : null, version: random() }, $unset: { otpStep: '', resetHash: '', emailResetHash: '', emailResetExpiry: '', pendingEmail: '', emailProof: '', emailProofExpiry: '' } }
       )
       check(result.modifiedCount, 'Log in again.', 409)
       await sessions.deleteMany({ name: u._id })
@@ -219,7 +219,7 @@ export function privateAccess(app, db) {
     )
     await users.updateOne(
       { _id: name },
-      { $set: { rights: b.rights, position: b.position, version: random() }, $unset: { resetHash: '' } }
+      { $set: { rights: b.rights, position: b.position, version: random() }, $unset: { resetHash: '', emailResetHash: '', emailResetExpiry: '', pendingEmail: '', emailProof: '', emailProofExpiry: '' } }
     )
     await sessions.deleteMany({ name })
     res.json({ ok: true })

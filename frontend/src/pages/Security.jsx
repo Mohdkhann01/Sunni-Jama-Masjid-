@@ -37,6 +37,7 @@ export function Security() {
   return (
     <>
       <h2>Login & security</h2>
+      <EmailEnrollment />
       <Notice error>{error}</Notice>
       <form className="panel stack" onSubmit={async e=>{
         e.preventDefault()
@@ -168,7 +169,7 @@ export function Security() {
     </>
   )
 }
-export function Recovery() {
+export function CommitteeRecovery() {
   const [msg, set] = useState('')
   async function submit(e) {
     e.preventDefault()
@@ -205,4 +206,22 @@ export function Recovery() {
       </form>
     </details>
   )
+}
+
+export function EmailEnrollment() {
+  const [msg,set] = useState(''), [sent,step] = useState(false), [busy,wait] = useState(false)
+  async function submit(e) {
+    e.preventDefault(); wait(true)
+    try { await api(sent?'email/verify':'email/enroll',Object.fromEntries(new FormData(e.currentTarget))); set(sent?'Email verified. You can now recover your password.':'Check your email for the verification code.'); step(!sent) }
+    catch(err){set(err.message)} finally{wait(false)}
+  }
+  return <form key={String(sent)} className="panel stack" onSubmit={submit}><h3>Recovery email</h3>{sent?<label>Verification code<input name="token" required maxLength={64}/></label>:<><label>Email<input name="email" type="email" required maxLength={254}/></label><Secret name="current" label="Current password" login /></>}<button className="btn primary" disabled={busy}>{sent?'Verify email':'Send verification code'}</button><Notice>{msg}</Notice></form>
+}
+export function Recovery() {
+  const [msg,set] = useState(''), [sent,step] = useState(false), [busy,wait] = useState(false), [email,change] = useState('')
+  async function submit(e){
+    e.preventDefault(); wait(true)
+    try { const b=Object.fromEntries(new FormData(e.currentTarget)); if(sent && b.password!==b.confirm) throw Error('Passwords do not match.'); delete b.confirm; await api(sent?'email/reset':'email/recover',b); set(sent?'Password changed. Sign in.':'If this email is verified, a reset code will be sent.'); step(!sent) } catch(err){set(err.message)} finally{wait(false)}
+  }
+  return <details><summary>Forgot password?</summary><form className="stack" onSubmit={submit}><label>Verified email<input type="email" name="email" required value={email} onChange={e=>change(e.target.value)}/></label>{sent&&<><label>Email reset code<input name="token" required maxLength={64}/></label><Secret name="password" label="New password"/><Secret name="confirm" label="Confirm password"/></>}<button className="btn outline" disabled={busy}>{sent?'Reset password':'Send reset code'}</button><Notice>{msg}</Notice></form><CommitteeRecovery/></details>
 }

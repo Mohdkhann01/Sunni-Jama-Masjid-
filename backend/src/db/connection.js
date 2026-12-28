@@ -30,6 +30,7 @@ export async function openDb(uri, dbName) {
 export async function ensure(db) {
   const entries = db.collection('entries')
   await Promise.all([
+    db.collection('users').createIndex({ verifiedEmail: 1 }, { unique: true, partialFilterExpression: { verifiedEmail: { $type: 'string' } } }),
     db.collection('confirmations').createIndex({ slot: 1 }, { unique: true, sparse: true }),
     db.collection('confirmations').createIndex({ reference: 1 }, { unique: true, sparse: true }),
     db.collection('registers').createIndex({ slot: 1 }, { unique: true, sparse: true }),
