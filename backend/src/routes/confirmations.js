@@ -18,7 +18,10 @@ export function confirmations(app, db) {
     const { payer, dueId, rentalId, input } = r
     const { fund, paise } = input
     if (dueId) {
-      const d = await db.collection('dues').findOne({ _id: dueId, owner: payer, fund })
+      const linked = await db.collection('houses').findOne({ linked: payer, active: true })
+      const d = await db
+        .collection('dues')
+        .findOne({ _id: dueId, owner: { $in: [payer, ...(linked ? [linked.owner] : [])] }, fund })
       check(d, 'Household bill unavailable.', 403)
       check(
         !d.until || d.until < new Date(),
@@ -31,7 +34,7 @@ export function confirmations(app, db) {
       input.purpose = 'House contribution • ' + d.month
       r.label = d.label + ' · ' + d.month
       if (lock) {
-        const link = await reserve(db, dueId, { _id: payer, role: 'viewer' }, input)
+        const link = await reserve(db, dueId, { _id: d.owner, role: 'viewer' }, input)
         return { link, unlock: () => release(db, link) }
       }
     } else if (rentalId) {

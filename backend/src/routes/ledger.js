@@ -96,6 +96,15 @@ export function ledgerRoutes(app, db, cfg, fetcher) {
   app.post('/api/entries/:id/void', requireAdmin, async (req, res) => {
     const reason = clean(req.body.reason, 200, true, 'Reason')
     check(validId(req.params.id) && reason.length >= 4, 'Please explain the correction.')
+    const original = await entries.findOne({ id: req.params.id })
+    if (original) {
+      const policy = await db.collection('villageRules').findOne({ _id: original.fund })
+      check(
+        !policy?.closedBefore || original.when.slice(0, 10) >= policy.closedBefore,
+        'Financial year closed.',
+        409
+      )
+    }
     const doc = await entries.findOneAndUpdate(
       {
         id: req.params.id,

@@ -96,7 +96,8 @@ export function community(app, db, cfg) {
     content = db.collection('community')
   app.get('/api/community', async (req, res) => {
     const admin = req.user.role === 'admin',
-      filter = admin ? {} : { owner: req.user._id }
+      linked = admin ? null : await houses.findOne({ linked: req.user._id, active: true }),
+      filter = admin ? {} : { owner: { $in: [req.user._id, ...(linked ? [linked.owner] : [])] } }
     const reviews = await db
       .collection('confirmations')
       .find(
@@ -177,9 +178,23 @@ export function community(app, db, cfg) {
     } else if (b.action === 'house') {
       const owner = clean(b.owner, 40, true).toLowerCase(),
         label = clean(b.label, 60, true)
+      if (owner.startsWith('~')) {
+        check(!req.user.delegated, 'Only the administrator can update village homes.', 403)
+        const saved = await houses.updateOne(
+          { owner, villageId: { $exists: true } },
+          { $set: { active: b.active !== false } }
+        )
+        check(saved.matchedCount, 'House not found.')
+        return res.json({ ok: true })
+      }
       check(
         await db.collection('users').findOne({ _id: owner, role: 'viewer', active: true }),
         'Create or activate this viewer in Settings first.'
+      )
+      check(
+        !(await houses.findOne({ linked: owner })),
+        'Member already linked through Village management.',
+        409
       )
       const labelKey = label.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
       if (b.active !== false) {

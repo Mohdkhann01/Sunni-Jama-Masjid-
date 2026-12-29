@@ -223,7 +223,15 @@ export function privateAccess(app, db) {
     )
     await users.updateOne(
       { _id: name },
-      { $set: { rights: b.rights, position: b.position, version: random() }, $unset: { resetHash: '' } }
+      {
+        $set: {
+          rights: b.rights,
+          ...(!b.rights.includes('collect') ? { allowCash: false } : {}),
+          position: b.position,
+          version: random(),
+        },
+        $unset: { resetHash: '' },
+      }
     )
     await sessions.deleteMany({ name })
     res.json({ ok: true })

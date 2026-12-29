@@ -31,7 +31,11 @@ export async function ensure(db) {
   const entries = db.collection('entries')
   await Promise.all([
     db.collection('confirmations').createIndex({ slot: 1 }, { unique: true, sparse: true }),
-    db.collection('confirmations').createIndex({ tracking: 1 }, { unique: true, sparse: true }),
+    ...['houseKey', 'linked', 'villageId'].map((key) =>
+      db.collection('houses').createIndex({ [key]: 1 }, { unique: true, sparse: true })
+    ),
+    db.collection('village').createIndex({ slot: 1 }, { unique: true, sparse: true }),
+    db.collection('village').createIndex({ fund: 1, kind: 1, updated: -1 }),
     db.collection('confirmations').createIndex({ reference: 1 }, { unique: true, sparse: true }),
     db.collection('registers').createIndex({ slot: 1 }, { unique: true, sparse: true }),
     db.collection('confirmations').createIndex({ tracking: 1 }, { unique: true, sparse: true }),

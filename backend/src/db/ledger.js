@@ -36,6 +36,28 @@ export async function report(db, q, cfg, staff) {
 }
 export const entryView = ({ _id, key, transferRef, ...e }) => e
 export async function postEntry(db, entry, key, who, org, extras = {}) {
+  const policy = await db.collection('villageRules').findOne({ _id: entry.fund })
+  check(
+    !policy?.closedBefore || entry.when.slice(0, 10) >= policy.closedBefore,
+    'This financial year has been closed.',
+    409
+  )
+  if (entry.type === 'expense' && policy?.limit && entry.paise >= policy.limit && !extras.originalId)
+    check(
+      extras.villageExpense &&
+        (await db
+          .collection('village')
+          .findOne({
+            _id: extras.villageExpense,
+            kind: 'expense',
+            fund: entry.fund,
+            state: 'Approved',
+            amount: entry.paise,
+            reviewer: { $type: 'string' },
+          })),
+      'Requires independent approval. Use Village → Expenses.',
+      409
+    )
   const prefix = (entry.fund === 'masjid' ? 'MS' : 'MD') + (entry.type === 'income' ? 'R' : 'V')
   const id = prefix + '-' + entry.when.slice(0, 4) + '-' + random(10).toUpperCase()
   const doc = {

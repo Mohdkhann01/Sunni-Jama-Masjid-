@@ -210,6 +210,7 @@ export function outreach(app, db) {
     res.json({
       admin,
       manager,
+      allowCash: admin || (collect && u.allowCash === true),
       collect,
       collectors,
       bills,
@@ -266,7 +267,7 @@ export function outreach(app, db) {
       check(r.modifiedCount, 'Check status. A different person must confirm.', 409)
       return res.json({ ok: true })
     }
-    permit(admin && b.action === 'cash')
+    permit((admin || (can(u, 'collect') && u.allowCash === true)) && b.action === 'cash')
     const request = required(b.requestId, 36)
     check(/^[a-f0-9-]{36}$/i.test(request))
     const id = required(b.id, 99),
@@ -277,7 +278,9 @@ export function outreach(app, db) {
       return res.json({ receipt: prior.id })
     }
     const d = await dues.findOne({ _id: id })
-    permit(d && (await houses.findOne({ _id: d.owner, active: true })))
+    permit(
+      d && (await houses.findOne({ _id: d.owner, active: true, ...(admin ? {} : { collector: u._id }) }))
+    )
     check(
       !(await db.collection('confirmations').findOne({ dueId: id, slot: { $exists: true } })),
       'Manual approval pending.',

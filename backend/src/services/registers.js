@@ -1,3 +1,4 @@
+import { publicCommittee } from './village.js'
 import { check, amountPaise, clean, dayValid, localTime, identity } from '../domain/accounts.js'
 import { postEntry } from '../db/ledger.js'
 import { settings } from '../db/connection.js'
@@ -172,7 +173,7 @@ export async function showcase(db) {
     doc.raised = rows.filter((e) => e.type === 'income').reduce((n, e) => n + e.paise, 0)
     doc.spent = rows.filter((e) => e.type === 'expense').reduce((n, e) => n + e.paise, 0)
   }
-  return docs
+  return docs.concat((await publicCommittee(db)).map((r) => ({ ...r, kind: 'committee' })))
 }
 export async function schedule(db) {
   const month = now().slice(0, 7)

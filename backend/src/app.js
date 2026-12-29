@@ -1,3 +1,4 @@
+import { village } from './services/village.js'
 import { mailService, mailRoutes } from './services/mail.js'
 import { outreach } from './services/outreach.js'
 import { books } from './services/books.js'
@@ -50,6 +51,7 @@ export function createApp(db, cfg, fetcher = fetch) {
   app.get('/api/gateway-status', requireAdmin, pay.status)
   app.post('/api/gateway-check', requireAdmin, pay.probe)
   privateAccess(app, db)
+  village(app, db, cfg)
   outreach(app, db)
   books(app, db)
   registers(app, db)
