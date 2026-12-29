@@ -123,6 +123,8 @@ export function access(app, db) {
     })
     const u = await users.findOne(match())
     check(u, 'Invalid or expired reset code.', 403)
+    // Recovery must not bypass an enrolled second factor.
+    if (u.totp) await checkCode(db, u, req.body.code)
     check(!(await verify(u, req.body.password)), 'Choose a different password.')
     const c = await credentials(req.body.password)
     const r = await users.updateOne(
@@ -231,8 +233,8 @@ export function privateAccess(app, db) {
         Array.isArray(b.rights) &&
         b.rights.every((k) => grants.includes(k))
     )
-    await users.updateOne(
-      { _id: name },
+    const changed = await users.updateOne(
+      { _id: name, version: account.version, active: true },
       {
         $set: {
           rights: b.rights,
@@ -243,6 +245,7 @@ export function privateAccess(app, db) {
         $unset: { resetHash: '' },
       }
     )
+    check(changed.modifiedCount, 'Account changed. Try again.', 409)
     await sessions.deleteMany({ name })
     res.json({ ok: true })
   })

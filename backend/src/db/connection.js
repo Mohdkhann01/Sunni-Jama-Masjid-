@@ -28,6 +28,8 @@ export async function openDb(uri, dbName, { initialize = true } = {}) {
   }
 }
 export async function ensure(db) {
+  // Remove obsolete household personal data on upgrade (idempotent).
+  await db.collection('houses').updateMany({ father: { $exists: true } }, { $unset: { father: '' } })
   const entries = db.collection('entries')
   await Promise.all([
     db.collection('sessions').createIndex({ name: 1, expireAt: 1 }),

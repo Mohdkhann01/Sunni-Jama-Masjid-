@@ -145,7 +145,7 @@ export function village(app, db, cfg) {
     if (c.manage || has('reports')) {
       const bills = await balances(db, await dues.find({ fund, month: { $lte: period } }).toArray())
       const homes = await houses
-        .find({}, { projection: { qr: 0 } })
+        .find({}, { projection: { qr: 0, father: 0 } })
         .sort({ label: 1 })
         .toArray()
       result.count = homes.filter((h) => h.active).length
@@ -364,7 +364,6 @@ export function village(app, db, cfg) {
           members,
           ward: clean(x.ward, 60),
           address: clean(x.address, 160),
-          father: clean(x.father, 60),
           mobile: phone(x.mobile),
           active: x.active !== false,
           masjidRate: x.masjidRate ? amountPaise(x.masjidRate) : 0,
@@ -394,7 +393,7 @@ export function village(app, db, cfg) {
           label = villageId + ' · ' + h.head
         await houses.updateOne(
           { _id: owner },
-          { $set: { ...h, villageId, owner, label, labelKey: label.toLowerCase() } },
+          { $set: { ...h, villageId, owner, label, labelKey: label.toLowerCase() }, $unset: { father: "" } },
           { upsert: !editing }
         )
       }

@@ -1,12 +1,20 @@
 import express from 'express'
 import helmet from 'helmet'
 import { check } from '../domain/accounts.js'
+import { sessionValid } from '../utils/session.js'
 import { digest } from '../utils/auth.js'
 import { razorReady, testMode } from '../services/payments.js'
 
 export function configureHTTP(app, cfg) {
   const origin = new URL(cfg.APP_URL || 'http://localhost:5000')
   const secure = origin.protocol === 'https:'
+  const allowedOrigins = new Set([origin.origin])
+  for (const value of (cfg.ALLOWED_FRONTEND_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean)) {
+    const alias = new URL(value)
+    if (alias.protocol !== 'https:' || alias.origin !== value || alias.username || alias.password)
+      throw Error('ALLOWED_FRONTEND_ORIGINS must contain exact HTTPS origins.')
+    allowedOrigins.add(alias.origin)
+  }
   if (
     !secure &&
     (cfg.NODE_ENV === 'production' ||
@@ -50,14 +58,14 @@ export function configureHTTP(app, cfg) {
     next()
   })
   app.use('/api', (_req, res, next) => {
-    res.set('Cache-Control', 'no-store')
+    res.set('Cache-Control', 'private, no-store, max-age=0')
     next()
   })
 
-  return { cookie, options, origin, secure }
+  return { cookie, options, origin, secure, allowedOrigins }
 }
 
-export function attachSession(app, db, cfg, { cookie, origin, secure }) {
+export function attachSession(app, db, cfg, { cookie, origin, secure, allowedOrigins }) {
   const users = db.collection('users'),
     sessions = db.collection('sessions')
   app.use('/api', express.json({ limit: '1mb' }), async (req, res, next) => {
@@ -68,7 +76,7 @@ export function attachSession(app, db, cfg, { cookie, origin, secure }) {
         ['http://127.0.0.1:5173', 'http://localhost:5173'].includes(req.get('origin'))
       check(
         (localDev ||
-          req.get('origin') === origin.origin ||
+          allowedOrigins.has(req.get('origin')) ||
           (cfg.NODE_ENV === 'development' &&
             !secure &&
             ['localhost', '127.0.0.1'].includes(origin.hostname) &&
@@ -95,6 +103,8 @@ export function attachSession(app, db, cfg, { cookie, origin, secure }) {
         }
       }
     }
+    if (req.get('sec-fetch-site') === 'cross-site' && req.get('x-sjm-active'))
+      check(false, 'Cross-site session activity rejected.', 403)
     const token = (req.get('Cookie') || '')
       .split(/;\s*/)
       .find((x) => x.startsWith(cookie + '='))
@@ -104,22 +114,22 @@ export function attachSession(app, db, cfg, { cookie, origin, secure }) {
       const s = await sessions.findOne({ _id: req.sessionId, expireAt: { $gt: new Date() } })
       if (s) {
         const user = await users.findOne({ _id: s.name, active: true, version: s.version })
-        if (user && (user.role === 'admin' || user.rights?.length)) {
-          const now = Date.now()
-          const seen = s.lastActive || s.created || new Date(+s.expireAt - 8 * 3600000)
-          if (now - seen >= 1800000) {
-            await sessions.deleteOne({ _id: s._id, lastActive: s.lastActive ?? null })
-            res.set('X-SJM-Session', 'expired')
-          } else {
-            req.user = user
-            // Background reads and polling cannot keep privileged sessions alive.
-            if (req.get('x-sjm-active') === '1' && now - seen >= 60000) {
-              await sessions.updateOne({ _id: s._id }, { $max: { lastActive: new Date(now) } })
-            }
+        const now = Date.now()
+        if (sessionValid(s, user, req.get('user-agent') || '', now)) {
+          req.user = user
+          if ((req.path === '/session' || req.path === '/api/session') && req.get('x-sjm-active') === '1' &&
+              req.get('sec-fetch-site') !== 'cross-site' && now - +s.lastActive >= 30000) {
+            await sessions.updateOne({ _id: s._id, expireAt: { $gt: new Date(now) } },
+              { $max: { lastActive: new Date(now) } })
           }
-        } else req.user = user
+        } else {
+          await sessions.deleteOne({ _id: s._id, lastActive: s.lastActive ?? null })
+        }
       }
-      if (!req.user) res.set('X-SJM-Session', 'expired')
+      if (!req.user) {
+        res.set('X-SJM-Session', 'expired')
+        res.clearCookie(cookie, { httpOnly: true, sameSite: 'strict', secure, path: '/' })
+      }
     }
     next()
   })

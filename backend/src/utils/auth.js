@@ -7,10 +7,15 @@ export const hmac = (key, text) => createHmac('sha256', key).update(text).digest
 export const equal = (a, b) =>
   typeof b === 'string' && /^[a-f0-9]{64}$/.test(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 const stretch = promisify(scrypt)
+// Bound memory to one scrypt job at a time; queue only a small number of requests.
+let pending = 0
+let tail = Promise.resolve()
 async function derive(pass, salt) {
-  return (await stretch(pass, salt, 32, { N: 2 ** 17, r: 8, p: 1, maxmem: 192 * 1024 * 1024 })).toString(
-    'hex'
-  )
+  if (pending >= 8) throw Object.assign(new Error('Server busy. Please try again shortly.'), { status: 429, expose: true })
+  pending++
+  const job = tail.then(async () => (await stretch(pass, salt, 32, { N: 2 ** 17, r: 8, p: 1, maxmem: 192 * 1024 * 1024 })).toString('hex'))
+  tail = job.catch(() => {})
+  try { return await job } finally { pending-- }
 }
 export async function credentials(pass) {
   const salt = random(16)

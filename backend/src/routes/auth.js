@@ -3,21 +3,11 @@ import { check, clean, userName } from '../domain/accounts.js'
 import { credentials, digest, random, safeUser, verify } from '../utils/auth.js'
 import { requireAdmin } from '../middleware/security.js'
 import { limit } from '../middleware/rateLimit.js'
-const oneHour = 3600000
+import { deviceHash, SESSION_MS } from '../utils/session.js'
 
 export function authRoutes(app, db, { cookie, options }) {
   const users = db.collection('users'),
     sessions = db.collection('sessions')
-  let busy = 0
-  async function checkPassword(u, p) {
-    check(busy < 2, 'Please wait and try again.', 429)
-    busy++
-    try {
-      return await verify(u, p)
-    } finally {
-      busy--
-    }
-  }
   async function signIn(req, res, u) {
     const name = u._id
     if (req.sessionId) await sessions.deleteOne({ _id: req.sessionId })
@@ -34,33 +24,30 @@ export function authRoutes(app, db, { cookie, options }) {
       at: { $gt: since },
     })
     const token = random()
+    const now = new Date()
     await sessions.insertOne({
       _id: digest(token),
-      created: new Date(),
+      created: now,
+      lastActive: now,
+      deviceHash: deviceHash(req.get('user-agent') || ''),
       device: (req.get('user-agent') || '').slice(0, 120),
       name,
       version: u.version,
-      expireAt: new Date(Date.now() + 8 * oneHour),
+      expireAt: new Date(Date.now() + SESSION_MS),
     })
     res
-      .cookie(cookie, token, { ...options, maxAge: 8 * oneHour })
+      .cookie(cookie, token, { ...options, maxAge: SESSION_MS })
       .json({ ...safeUser(u), lastLogin: previous?.at || null, failed })
   }
   app.post('/api/register', async (req, res) => {
     check(!req.user, 'Sign out first.', 403)
-    await limit(db, 'register', req.ip, 8)
+    await limit(db, 'register', req.ip, 40)
     const phone = clean(req.body.phone, 10, true, 'Mobile number')
     check(/^[6-9][0-9]{9}$/.test(phone), 'Enter a 10-digit Indian mobile number.')
+    await limit(db, 'register-phone', phone, 5)
     const fullName = clean(req.body.fullName, 80, true, 'Full name')
     check(/\p{L}/u.test(fullName), 'Enter your name.')
-    check(busy < 2, 'Please wait and try again.', 429)
-    busy++
-    let c
-    try {
-      c = await credentials(req.body.password)
-    } finally {
-      busy--
-    }
+    const c = await credentials(req.body.password)
     const u = { _id: phone, fullName, role: 'viewer', active: true, registeredAt: new Date(), ...c }
     try {
       await users.insertOne(u)
@@ -71,11 +58,11 @@ export function authRoutes(app, db, { cookie, options }) {
     await signIn(req, res, u)
   })
   app.post('/api/login', async (req, res) => {
-    await limit(db, 'login', req.ip, 15)
+    await limit(db, 'login', req.ip, 120)
     const name = userName(req.body.name)
     await limit(db, 'login-user', name, 12)
     const u = await users.findOne({ _id: name })
-    check((await checkPassword(u, req.body.password)) && u?.active, 'Username or password is incorrect.', 401)
+    check((await verify(u, req.body.password)) && u?.active, 'Username or password is incorrect.', 401)
     await checkCode(db, u, req.body.code)
     await signIn(req, res, u)
   })
@@ -91,7 +78,7 @@ export function authRoutes(app, db, { cookie, options }) {
     },
     async (req, res) => {
       await limit(db, 'password', req.user._id, 6)
-      check(await checkPassword(req.user, req.body.current), 'Current password is incorrect.', 403)
+      check(await verify(req.user, req.body.current), 'Current password is incorrect.', 403)
       const changes = await credentials(req.body.password)
       const changed = await users.updateOne(
         { _id: req.user._id, version: req.user.version },
