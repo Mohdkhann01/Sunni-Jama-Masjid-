@@ -100,7 +100,7 @@ export function App() {
                     ? 'pay?review'
                     : 'pay#mine',
                   (data.user.role === 'admin' && !data.user.delegated) || data.user.rights?.includes('review')
-                    ? t('Earlier requests', 'पुराने अनुरोध')
+                    ? t('Approvals', 'मंज़ूरी')
                     : t('My receipts', 'मेरी रसीदें'),
                 ],
                 ['guide', t('Namaz & Zakat', 'नमाज़ और ज़कात')],

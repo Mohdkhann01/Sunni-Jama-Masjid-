@@ -1,7 +1,8 @@
+import { Village } from './Village.jsx'
 import { openChat } from '@/utils/dua.js'
-import { PrintCard } from '@/components/PrintCard.jsx'
+import { Search, ArrowUpRight } from 'lucide-react'
 import { Field as Collections, Welfare, Assistant } from './Outreach.jsx'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useData } from '@/hooks/useData.js'
 import { api } from '@/api/client.js'
 import { t, today } from '@/utils/display.js'
@@ -10,7 +11,9 @@ import { Modal, Notice } from '@/components/Controls.jsx'
 import { Security } from './Security.jsx'
 import { Books } from './Books.jsx'
 const tab = new URLSearchParams(location.search).get('tab') || 'inbox'
-const nice = (s) => s.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())
+const nice = (s) =>
+  ({ student: 'Fee account', admission: 'Fee account ID', parent: 'Linked member' })[s] ||
+  s.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())
 const form = (x) => Object.fromEntries(new FormData(x))
 function Field({ f, row, d }) {
   const { key, type, required } = f
@@ -40,7 +43,13 @@ function Field({ f, row, d }) {
   }
   return (
     <label>
-      {nice(key)}
+      {key === 'admission'
+        ? 'Fee account ID'
+        : key === 'parent'
+          ? 'Linked member'
+          : key === 'student'
+            ? 'Fee account'
+            : nice(key)}
       {type === 'money' ? ' (₹)' : ''}
       {required ? ' *' : ''}
       {choices ? (
@@ -65,63 +74,41 @@ function Field({ f, row, d }) {
     </label>
   )
 }
-function Child({ child, rows, org }) {
-  const [print, set] = useState(false)
-  const scores = rows.filter((r) => r.kind === 'exams'),
-    attendance = rows.filter((r) => r.kind === 'attendance')
-  const summary = (
-    <>
-      <h2>{org.madrasa}</h2>
-      {child.photo && (
-        <img loading="lazy" decoding="async" src={child.photo} className="vphoto" alt="Student" />
-      )}
-      <h3>{child.name}</h3>
-      <p>
-        {child.admission} · Class {child.className}
-      </p>
-    </>
-  )
+function Child({ child, rows }) {
   return (
     <section className="panel stack-sm">
-      {summary}
-      <div className="flowlinks">
-        <button onClick={() => set('ID card')}>ID card</button>
-        <button onClick={() => set('Progress report')}>Progress report</button>
-      </div>
-      {rows.map((r) => (
-        <div key={r._id}>
-          {r.date || r.month} · {r.status || r.subject || r.description}{' '}
-          {r.marks && r.marks + '/' + r.maximum} {r.amount && '₹' + r.amount}{' '}
-          {r.receipt && (
-            <a className="link" href={'/api/copy/' + r.receipt + '/pdf'}>
-              Receipt
-            </a>
-          )}
-        </div>
-      ))}
-      {print && (
-        <PrintCard title={print} close={() => set(false)}>
-          {summary}
-          <p>{org.village}</p>
-          {print === 'Progress report' && (
-            <>
-              <p>
-                Attendance · {attendance.filter((r) => r.status === 'Present').length} / {attendance.length}
-              </p>
-              {scores.map((r) => (
-                <p key={r._id}>
-                  {r.exam} · {r.subject} · {r.marks}/{r.maximum} ({Math.round((100 * r.marks) / r.maximum)}%)
-                </p>
-              ))}
-            </>
-          )}
-        </PrintCard>
-      )}
+      <h3>
+        {child.name} · {child.admission}
+      </h3>
+      {!rows.length && <p>No fees recorded.</p>}
+      {rows
+        .filter((r) => r.kind === 'fees')
+        .map((r) => (
+          <div className="line" key={r._id}>
+            <span>
+              {r.month} · {r.description} · ₹{r.amount}
+            </span>
+            {r.receipt ? (
+              <a className="link" href={'/api/copy/' + encodeURIComponent(r.receipt) + '/pdf'}>
+                Receipt ↓
+              </a>
+            ) : (
+              <small>Pending</small>
+            )}
+          </div>
+        ))}
     </section>
   )
 }
 function Register({ d, org, refresh }) {
   const spec = d.schema[tab]
+  const [saved, notice] = useState(null)
+  const [method, changeMethod] = useState('Cash')
+  const [dirty, mark] = useState(false)
+  const accounts = new Map(
+    d.rows.filter((r) => r.kind === 'students').map((r) => [r._id, r.name + ' · ' + r.admission])
+  )
+  const canAdd = tab !== 'fees' || d.rows.some((r) => r.kind === 'students' && !r.deleted)
   const [edit, open] = useState(null),
     [error, fail] = useState(''),
     [busy, wait] = useState(false),
@@ -131,7 +118,7 @@ function Register({ d, org, refresh }) {
     (r) =>
       r.kind === tab &&
       r.deleted === trash &&
-      Object.values(r).some(
+      [...Object.values(r), accounts.get(r.student)].some(
         (v) => typeof v === 'string' && !v.startsWith('data:') && v.toLowerCase().includes(q.toLowerCase())
       )
   )
@@ -153,9 +140,10 @@ function Register({ d, org, refresh }) {
     )
       return
     wait(true)
+    notice(null)
     fail('')
     try {
-      await api(action === 'advance' ? 'advance' : 'record', {
+      const result = await api(action === 'advance' ? 'advance' : 'record', {
         id: row?._id,
         version: row?.version,
         action,
@@ -164,6 +152,22 @@ function Register({ d, org, refresh }) {
         ...(action === 'post' || action === 'advance' ? values : {}),
       })
       open(null)
+      mark(false)
+      notice({
+        receipt: result.receipt,
+        text:
+          action === 'post'
+            ? 'Payment recorded.'
+            : action === 'advance'
+              ? 'Bill request processed. Check the household register.'
+              : 'Changes saved.',
+      })
+      if (action === 'save' && !row?._id) {
+        toggle(false)
+        search('')
+        go(0)
+        sort('')
+      }
       refresh()
     } catch (e) {
       fail(e.message)
@@ -176,15 +180,31 @@ function Register({ d, org, refresh }) {
       <div className="line">
         <h2>{spec.title}</h2>
         <button
+          disabled={!canAdd || busy}
           className="btn primary"
           onClick={() => {
             fail('')
             open({})
           }}
         >
-          + Add record
+          {tab === 'students' ? '+ Fee account' : tab === 'fees' ? '+ Record fee' : '+ Add record'}
         </button>
       </div>
+      {!canAdd && (
+        <Notice>
+          Create an active fee account first. <a href="/tools.html?tab=students">Add fee account →</a>
+        </Notice>
+      )}
+      {saved && !edit && !error && (
+        <Notice positive>
+          {saved.text}{' '}
+          {saved.receipt && (
+            <a className="link" href={'/api/copy/' + encodeURIComponent(saved.receipt) + '/pdf'}>
+              Download receipt · {saved.receipt} ↓
+            </a>
+          )}
+        </Notice>
+      )}
       <div className="controls">
         <input
           aria-label="Search register"
@@ -265,7 +285,7 @@ function Register({ d, org, refresh }) {
                   ) : (
                     <strong>
                       {f.type === 'money' ? '₹' : ''}
-                      {f.type === 'student' ? d.rows.find((x) => x._id === r.student)?.name : r[f.key]}
+                      {f.type === 'student' ? accounts.get(r.student) : r[f.key]}
                     </strong>
                   )}
                 </div>
@@ -292,7 +312,15 @@ function Register({ d, org, refresh }) {
                 </button>
                 <button onClick={() => run(r, 'archive')}>Archive</button>
                 {payable && d.canPay && (
-                  <button onClick={() => open({ ...r, intent: 'post' })}>Post payment</button>
+                  <button
+                    onClick={() => {
+                      fail('')
+                      changeMethod('Cash')
+                      open({ ...r, intent: 'post' })
+                    }}
+                  >
+                    Post payment
+                  </button>
                 )}
                 {tab === 'families' && r.amount && r.billing !== 'Exempt' && (
                   <button onClick={() => open({ ...r, intent: 'advance' })}>Issue advance bill</button>
@@ -303,8 +331,18 @@ function Register({ d, org, refresh }) {
         </article>
       ))}
       {edit && (
-        <Modal title={spec.title} close={() => open(null)}>
+        <Modal
+          title={spec.title}
+          close={() => {
+            if (!busy && (!dirty || confirm('Discard unsaved changes?'))) {
+              mark(false)
+              open(null)
+              fail('')
+            }
+          }}
+        >
           <form
+            onChange={() => mark(true)}
             className="stack"
             onSubmit={(e) => {
               e.preventDefault()
@@ -314,9 +352,14 @@ function Register({ d, org, refresh }) {
             {edit.intent === 'post' ? (
               <>
                 <h3>Post ₹{edit.amount}</h3>
+                <strong>
+                  {accounts.get(edit.student) || edit.name || edit.originalReceipt} ·{' '}
+                  {edit.month || edit.date}
+                </strong>
+                <small>{edit.description || edit.category || edit.position}</small>
                 <label>
                   Method
-                  <select name="mode">
+                  <select name="mode" value={method} onChange={(e) => changeMethod(e.target.value)}>
                     {['Cash', 'UPI', 'QR code', 'Bank transfer', 'Cheque', 'Other'].map((k) => (
                       <option key={k}>{k}</option>
                     ))}
@@ -324,7 +367,7 @@ function Register({ d, org, refresh }) {
                 </label>
                 <label>
                   Reference (required except cash)
-                  <input name="ref" />
+                  <input name="ref" required={method !== 'Cash'} maxLength={65} />
                 </label>
               </>
             ) : edit.intent === 'advance' ? (
@@ -337,7 +380,13 @@ function Register({ d, org, refresh }) {
             )}
             <Notice error>{error}</Notice>
             <button className="btn primary" disabled={busy}>
-              {busy ? 'Saving…' : 'Save'}
+              {busy
+                ? 'Saving…'
+                : edit.intent === 'post'
+                  ? 'Confirm payment & issue receipt'
+                  : edit.intent === 'advance'
+                    ? 'Issue bill'
+                    : 'Save'}
             </button>
           </form>
         </Modal>
@@ -346,14 +395,20 @@ function Register({ d, org, refresh }) {
   )
 }
 function Inbox({ d }) {
-  const { data: alerts, error } = useData('alerts', 0)
+  const { data: alerts, error, loading } = useData('alerts', 0)
   return (
     <>
       <h2>{t('Notification centre', 'सूचनाएँ')}</h2>
       <Notice error>{error}</Notice>
       {alerts?.map((a, i) => (
         <div className="panel line" key={i}>
-          {a.message}
+          {a.href ? (
+            <a className="link" href={a.href}>
+              {a.message} →
+            </a>
+          ) : (
+            a.message
+          )}
           {a.phone && (
             <button type="button" className="link" onClick={() => openChat(a.phone, a.message)}>
               WhatsApp reminder ↗
@@ -371,9 +426,12 @@ function Inbox({ d }) {
           {n.kind} · {n.label} · <strong>{n.state}</strong> {n.reason}
         </p>
       ))}
-      {!alerts?.length && !d.notices.length && !d.family.some((x) => x.kind === 'alerts') && (
-        <p>No reminders.</p>
-      )}
+      {loading && <p role="status">Loading reminders…</p>}
+      {!loading &&
+        !error &&
+        !alerts?.length &&
+        !d.notices.length &&
+        !d.family.some((x) => x.kind === 'alerts') && <p>No reminders.</p>}
     </>
   )
 }
@@ -398,47 +456,107 @@ function Audit() {
 }
 export function Tools({ data }) {
   const [rev, set] = useState(0)
+  const [query, search] = useState('')
   const { data: d, error } = useData('tools', rev)
+  useEffect(() => {
+    if (!d) return
+    const el = document.querySelector('.finance-nav a[aria-current]')
+    if (el) el.closest('aside').scrollTop = Math.max(0, el.offsetTop - 170)
+  }, [d])
   if (!d)
     return (
       <main className="wrap">
-        <Notice>{error || 'Loading…'}</Notice>
+        <Notice error={!!error}>{error || 'Loading…'}</Notice>
+        {error && (
+          <button className="btn outline" onClick={() => set((n) => n + 1)}>
+            Retry
+          </button>
+        )}
       </main>
     )
   const links = [
     ['inbox', 'Notifications'],
+    ['village', t('Village & committee', 'गाँव और समिति')],
     ['assistant', 'Accounts assistant'],
     ['welfare', 'Zakat & welfare'],
     ...(data.user.role === 'admin' || data.user.rights?.some((x) => ['collect', 'handover'].includes(x))
       ? [['field', 'Digital collection']]
       : []),
-    ['children', 'My children'],
+    ['children', 'My fee receipts'],
     ['security', 'Login & security'],
     ...(d.canReport || d.canBook ? [['books', 'Account books']] : []),
     ...(d.canAudit ? [['audit', 'Audit log']] : []),
     ...Object.entries(d.schema).map(([k, v]) => [k, v.title]),
   ]
+  const groups = [
+    ['Daily work', 'village field inbox assistant'],
+    ['Collections', 'families collections campaigns students fees children'],
+    ['Expenses & assets', 'bills payroll recurring property welfare beneficiaries'],
+    ['Accounts', 'books budgets reconciliation opening transfers refunds categories audit'],
+    ['Access & website', 'security brand committee events alerts lessons ramadan slides'],
+  ]
+  const grouped = groups
+    .map(([label, keys]) => [
+      label,
+      keys
+        .split(' ')
+        .map((key) => links.find(([k]) => k === key))
+        .filter(Boolean),
+    ])
+    .filter(([, items]) => items.length)
+  const extra = links.filter(([k]) => !grouped.some(([, items]) => items.some(([key]) => key === k)))
+  if (extra.length) grouped.push(['Other', extra])
+  const active = links.some(([k]) => k === tab)
+  const filtered = grouped
+    .map(([label, items]) => [
+      label,
+      items.filter(([k, title]) =>
+        (label + ' ' + title + ' ' + k).toLowerCase().includes(query.trim().toLowerCase())
+      ),
+    ])
+    .filter(([, items]) => items.length)
   return (
     <main className="wrap vtools">
       <label className="workspace-switch">
-        Workspace
+        Finance workspace
         <select
-          value={tab}
+          value={active ? tab : 'inbox'}
           onChange={(e) => location.assign('/tools.html?tab=' + encodeURIComponent(e.target.value))}
         >
-          {links.map(([k, title]) => (
-            <option key={k} value={k}>
-              {title}
-            </option>
+          {grouped.map(([group, items]) => (
+            <optgroup label={group} key={group}>
+              {items.map(([k, title]) => (
+                <option value={k} key={k}>
+                  {title}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
       </label>
-      <aside>
-        <strong>{data.user.position || data.user.role} · Workspace</strong>
-        {links.map(([k, title]) => (
-          <a key={k} aria-current={tab === k ? 'page' : undefined} href={'/tools.html?tab=' + k}>
-            {title}
-          </a>
+      <aside className="finance-nav">
+        <strong>Finance workspace</strong>
+        <label className="finance-search">
+          <Search size={16} />
+          <input
+            type="search"
+            placeholder="Find a tool"
+            aria-label="Find a tool"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+        </label>
+        {!filtered.length && <p>No matching tools</p>}
+        {filtered.map(([group, items]) => (
+          <div key={group}>
+            <h3>{group}</h3>
+            {items.map(([k, title]) => (
+              <a key={k} aria-current={tab === k ? 'page' : undefined} href={'/tools.html?tab=' + k}>
+                {title}
+                {tab === k && <ArrowUpRight size={16} />}
+              </a>
+            ))}
+          </div>
         ))}
       </aside>
       <div className="stack">
@@ -446,18 +564,32 @@ export function Tools({ data }) {
           {[
             ['ledger', '/receipts.html', 'Ledger'],
             ['houses', '/pay.html', 'Households'],
-            ['rentals', '/masjid-rentals.html', 'Rentals'],
+            ['rentals', '/masjid-rentals.html', 'Masjid rent'],
+            ['rentals', '/madrasa-rentals.html', 'Madrasa rent'],
             ['review', '/pay.html?review', 'Approvals'],
-            ['reports', '/admin.html', 'Reports'],
+            ['reports', '/reports.html', 'Reports'],
           ]
             .filter(([k]) => data.user.role === 'admin' || data.user.rights?.includes(k))
             .map(([k, path, title]) => (
-              <a href={path} key={k}>
+              <a href={path} key={path}>
                 {title}
               </a>
             ))}
         </div>
-        {tab === 'assistant' ? (
+        {!active && <Notice>This tool is unavailable. Select a finance tool from the workspace.</Notice>}
+        {tab === 'fees' && (
+          <a className="link" href="/tools.html?tab=students">
+            Manage fee accounts →
+          </a>
+        )}
+        {tab === 'students' && (
+          <a className="link" href="/tools.html?tab=fees">
+            Record Madrasa fees →
+          </a>
+        )}
+        {tab === 'village' ? (
+          <Village data={data} />
+        ) : tab === 'assistant' ? (
           <Assistant user={data.user} />
         ) : tab === 'field' ? (
           <Collections user={data.user} />
@@ -469,8 +601,8 @@ export function Tools({ data }) {
           <Books />
         ) : tab === 'children' ? (
           <>
-            <h2>Parent portal</h2>
-            {!d.children.length && <p>No children linked to this account.</p>}
+            <h2>Madrasa fee receipts</h2>
+            {!d.children.length && <p>No fee accounts linked yet.</p>}
             {d.children.map((c) => (
               <Child
                 key={c._id}
@@ -482,7 +614,7 @@ export function Tools({ data }) {
           </>
         ) : tab === 'audit' ? (
           <Audit />
-        ) : d.schema[tab] ? (
+        ) : Object.hasOwn(d.schema, tab) ? (
           <Register org={data.org} d={d} refresh={() => set((n) => n + 1)} />
         ) : (
           <Inbox d={d} />

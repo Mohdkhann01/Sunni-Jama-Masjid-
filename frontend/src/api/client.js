@@ -1,7 +1,7 @@
 import { review, toast } from './dialog.js'
 import { t } from '../utils/display.js'
-export async function api(path, body) {
-  if (body !== undefined) body = await review(path, body)
+export async function api(path, body, context) {
+  if (body !== undefined) body = await review(path, body, context)
   const request = () => fetch('/api/' + path, { cache: 'no-store' })
   let response
   try {

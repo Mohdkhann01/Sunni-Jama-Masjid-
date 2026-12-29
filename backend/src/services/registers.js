@@ -12,16 +12,8 @@ const tables = {
     'Confidential families',
     'name familyCode contact address dependents:number assistance:Medical|Marriage|Widow|Orphan|Family status:Review|Eligible|Inactive notes?',
   ],
-  students: ['school', 'Admissions', 'name admission className parent:member phone address photo:image?'],
-  teachers: ['school', 'Teachers', 'name subject phone address? salary:money?'],
-  classes: ['school', 'Classes', 'name teacher schedule'],
-  attendance: ['school', 'Attendance', 'student:student date:date status:Present|Absent|Leave notes?'],
-  exams: [
-    'school',
-    'Exam results',
-    'student:student date:date exam subject marks:number maximum:number notes?',
-  ],
-  fees: ['school', 'School fees', 'student:student month:month amount:money description'],
+  students: ['school', 'Fee accounts', 'name admission parent:member'],
+  fees: ['school', 'Madrasa fees', 'student:student month:month amount:money description'],
   property: ['office', 'Property & assets', 'name category location custodian value:money? notes?'],
   payroll: [
     'office',
@@ -89,7 +81,6 @@ export const publicKinds = ['campaigns', 'events', 'lessons', 'ramadan', 'commit
 const unique = {
   beneficiaries: ['familyCode'],
   students: ['admission'],
-  attendance: ['student', 'date'],
   families: ['owner', 'fund'],
   opening: ['fund', 'account'],
   ramadan: ['date'],
@@ -230,14 +221,20 @@ export function registers(app, db) {
       .find({ kind: { $in: allowed } })
       .sort({ updated: -1 })
       .toArray()
-    const children = await reg.find({ kind: 'students', parent: u._id, deleted: false }).toArray()
+    const children = await reg
+      .find({ kind: 'students', parent: u._id, deleted: false }, { projection: { name: 1, admission: 1 } })
+      .toArray()
+    for (const r of rows)
+      if (r.kind === 'students') {
+        for (const k of ['className', 'phone', 'address', 'photo']) delete r[k]
+      }
     const family = await reg
       .find({
         deleted: false,
         $or: [
           { kind: 'alerts', recipient: u._id },
           { kind: 'families', owner: u._id },
-          { student: { $in: children.map((c) => c._id) } },
+          { kind: 'fees', student: { $in: children.map((c) => c._id) } },
         ],
       })
       .toArray()
@@ -388,8 +385,6 @@ export function registers(app, db) {
         check(fields.amount, 'Set monthly contribution.')
       if (kind === 'gateway' && fields.upiId)
         check(/^[a-z0-9._-]+@[a-z0-9.-]+$/i.test(fields.upiId), 'Invalid UPI address.')
-      if (kind === 'exams')
-        check(+fields.maximum > 0 && +fields.marks <= +fields.maximum, 'Check maximum marks.')
       if (unique[kind])
         fields.slot = JSON.stringify([kind, ...unique[kind].map((k) => fields[k].toLowerCase())])
       fields.deleted = false

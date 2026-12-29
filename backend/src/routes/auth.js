@@ -95,10 +95,14 @@ export function authRoutes(app, db, { cookie, options }) {
       const changes = await credentials(req.body.password)
       const changed = await users.updateOne(
         { _id: req.user._id, version: req.user.version },
-        { $set: changes, $unset: { resetHash: '', expires: '' } }
+        {
+          $set: changes,
+          $unset: { resetHash: '', expires: '', emailReset: '', emailDraft: '', resetTicket: '' },
+        }
       )
       check(changed.modifiedCount, 'Account changed. Sign in again.', 409)
       await sessions.deleteMany({ name: req.user._id })
+      await db.collection('recovery').deleteOne({ _id: req.user._id })
       void app.locals.mail.send(req.user.verifiedEmail, 'changed')
       res.clearCookie(cookie, options).json({ ok: true })
     }
@@ -115,7 +119,10 @@ export function authRoutes(app, db, { cookie, options }) {
     if (typeof req.body.active === 'boolean') {
       const result = await users.updateOne(
         { _id: name, role: 'viewer' },
-        { $set: { active: req.body.active, version: random(16) }, $unset: { resetHash: '', expires: '' } }
+        {
+          $set: { active: req.body.active, version: random(16) },
+          $unset: { resetHash: '', expires: '', emailReset: '', emailDraft: '', resetTicket: '' },
+        }
       )
       check(result.matchedCount, 'Unknown viewer account.', 404)
       await sessions.deleteMany({ name })

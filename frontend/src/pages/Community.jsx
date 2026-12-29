@@ -44,6 +44,28 @@ export function Community({ data }) {
 function MemberCommunity({ data }) {
   const admin =
     data.user.role === 'admin' || data.user.rights?.includes(page === 'guide' ? 'community' : 'houses')
+  const [focus, focusHouse] = useState(() => {
+    if (location.hash !== '#collection' || data.user.role !== 'admin' || data.user.delegated) return null
+    try {
+      const item = JSON.parse(sessionStorage.getItem('collection'))
+      if (
+        item &&
+        Date.now() - item.at < 300000 &&
+        ['masjid', 'madrasa'].includes(item.fund) &&
+        /^\d{4}-\d{2}$/.test(item.period)
+      )
+        return item
+    } catch {}
+    return null
+  })
+  useEffect(() => {
+    if (location.hash === '#collection') {
+      try {
+        sessionStorage.removeItem('collection')
+      } catch {}
+      history.replaceState(null, '', '#bills')
+    }
+  }, [])
   const [rentHelp, showRentHelp] = useState(false)
   const [rev, reload] = useState(0),
     [msg, set] = useState(''),
@@ -55,7 +77,7 @@ function MemberCommunity({ data }) {
   const [status, filter] = useState('all')
   const [failed, markFailed] = useState(false)
   const requests = useRef(new Map())
-  const [jump, go] = useState(location.hash.slice(1))
+  const [jump, go] = useState(location.hash === '#collection' ? 'bills' : location.hash.slice(1))
   useEffect(() => {
     if (!c || !jump) return
     const section = document.getElementById(jump)
@@ -74,8 +96,10 @@ function MemberCommunity({ data }) {
   const pending = c.bills.filter((b) => b.outstanding > 0)
   const total = (rows) => rows.reduce((sum, b) => sum + b.outstanding, 0)
   const active = c.houses.filter((h) => h.active)
-  const unlinked = c.members?.filter((m) => !c.houses.some((h) => h.owner === m._id)) || []
+  const unlinked =
+    c.members?.filter((m) => !c.houses.some((h) => h.owner === m._id || h.linked === m._id)) || []
   const jumpTo = (id) => {
+    focusHouse(null)
     find('')
     filter('all')
     go(id)
@@ -167,7 +191,9 @@ function MemberCommunity({ data }) {
     </a>
   )
   const matches = (s) => s.toLowerCase().includes(search.toLowerCase())
+  const links = new Map(c.houses.map((h) => [h.owner, h.linked || h.owner]))
   const visible = c.bills
+    .filter((b) => !focus || (b.owner === focus.owner && b.fund === focus.fund && b.month <= focus.period))
     .filter(
       (b) =>
         matches(b.label + b.owner + b.month + b.fund) &&
@@ -335,11 +361,17 @@ function MemberCommunity({ data }) {
                       <optgroup key={group} label={group}>
                         {c.members
                           .filter(
-                            (m) => c.houses.some((h) => h.owner === m._id) === (group === 'Already linked')
+                            (m) =>
+                              c.houses.some((h) => h.owner === m._id || h.linked === m._id) ===
+                              (group === 'Already linked')
                           )
                           .map((m) => (
                             <option key={m._id} value={m._id}>
-                              {[m.fullName, m._id, c.houses.find((h) => h.owner === m._id)?.label]
+                              {[
+                                m.fullName,
+                                m._id,
+                                c.houses.find((h) => h.owner === m._id || h.linked === m._id)?.label,
+                              ]
                                 .filter(Boolean)
                                 .join(' · ')}
                             </option>
@@ -448,6 +480,24 @@ function MemberCommunity({ data }) {
               ))}
             </div>
           </div>
+          {focus && (
+            <section className="panel stack-sm">
+              <strong>
+                {c.houses.find((h) => h.owner === focus.owner)?.label || 'Selected household'} ·{' '}
+                {nameOf(focus.fund)} · through {focus.period}
+              </strong>
+              <div className="flowlinks">
+                <a
+                  href={
+                    '/tools.html?tab=village&section=house&account=' + focus.fund + '&period=' + focus.period
+                  }
+                >
+                  ← Household register
+                </a>
+                <button onClick={() => jumpTo('bills')}>Show all bills</button>
+              </div>
+            </section>
+          )}
           {c.bills.length > 0 && !visible.length && (
             <p>{t('No bills match this filter.', 'कोई बिल नहीं मिला।')}</p>
           )}
@@ -503,14 +553,16 @@ function MemberCommunity({ data }) {
                       </a>
                     )}
                     {data.user.role === 'admin' && (
-                      <details>
+                      <details open={!!focus && visible.filter((x) => x.outstanding > 0).length === 1}>
                         <summary>Record received payment</summary>
                         <form className="stack" onSubmit={submit('collect', { id: b._id, fund: b.fund })}>
                           <label>
                             Payer
                             <input
                               name="party"
-                              defaultValue={c.members?.find((m) => m._id === b.owner)?.fullName || ''}
+                              defaultValue={
+                                c.members?.find((m) => m._id === links.get(b.owner))?.fullName || ''
+                              }
                               required
                             />
                           </label>
@@ -519,7 +571,9 @@ function MemberCommunity({ data }) {
                             <input
                               name="phone"
                               type="tel"
-                              defaultValue={/^[6-9][0-9]{9}$/.test(b.owner) ? b.owner : ''}
+                              defaultValue={
+                                /^[6-9][0-9]{9}$/.test(links.get(b.owner)) ? links.get(b.owner) : ''
+                              }
                               required
                             />
                           </label>

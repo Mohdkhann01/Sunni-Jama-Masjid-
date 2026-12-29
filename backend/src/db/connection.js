@@ -1,7 +1,7 @@
 import dns from 'node:dns'
 import { MongoClient } from 'mongodb'
 import { defaults } from '../domain/accounts.js'
-export async function openDb(uri, dbName) {
+export async function openDb(uri, dbName, { initialize = true } = {}) {
   if (!uri || !/^mongodb(\+srv)?:\/\//.test(uri)) throw Error('Set MONGODB_URI first.')
   if (process.env.MONGODB_DNS_SERVERS && uri.startsWith('mongodb+srv://')) {
     dns.setServers(
@@ -20,7 +20,7 @@ export async function openDb(uri, dbName) {
     const db = client.db(dbName || undefined)
     if (['admin', 'config', 'local', 'test'].includes(db.databaseName))
       throw Error('Choose a dedicated database in MONGODB_URI or DB_NAME.')
-    await ensure(db)
+    if (initialize) await ensure(db)
     return { db, client }
   } catch (e) {
     await client.close()
@@ -30,6 +30,13 @@ export async function openDb(uri, dbName) {
 export async function ensure(db) {
   const entries = db.collection('entries')
   await Promise.all([
+    db.collection('sessions').createIndex({ name: 1, expireAt: 1 }),
+    db.collection('recovery').createIndex({ requested: 1 }, { expireAfterSeconds: 86400 }),
+    db.collection('dues').createIndex({ fund: 1, month: 1, owner: 1 }),
+    db.collection('houses').createIndex({ owner: 1 }),
+    db.collection('registers').createIndex({ kind: 1, deleted: 1, updated: -1 }),
+    db.collection('confirmations').createIndex({ payer: 1, state: 1, created: -1 }),
+    db.collection('village').createIndex({ kind: 1, login: 1, fund: 1, active: 1 }),
     db.collection('confirmations').createIndex({ slot: 1 }, { unique: true, sparse: true }),
     ...['houseKey', 'linked', 'villageId'].map((key) =>
       db.collection('houses').createIndex({ [key]: 1 }, { unique: true, sparse: true })

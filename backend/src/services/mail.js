@@ -48,7 +48,7 @@ export function mailRoutes(app, db, mail) {
         },
         {
           $set: { verifiedEmail: u.emailDraft?.to || '' },
-          $unset: { emailDraft: '', resetHash: '', expires: '', emailReset: '' },
+          $unset: { emailDraft: '', resetHash: '', expires: '', emailReset: '', resetTicket: '' },
         }
       )
       check(result.modifiedCount, 'Invalid or expired verification code.', 400)
@@ -82,13 +82,19 @@ export function mailRoutes(app, db, mail) {
     res.json({ ok: true })
     // Always return the same response before contacting the provider.
     try {
-      const user = await users.findOne({ _id: name, active: true })
+      const resetTicket = random(16)
+      const user = await users.findOneAndUpdate(
+        { _id: name, active: true, verifiedEmail: { $type: 'string', $ne: '' } },
+        { $set: { resetTicket } },
+        { returnDocument: 'after' }
+      )
       if (!user?.verifiedEmail) return
       const code = random(16)
       if (await mail.send(user.verifiedEmail, 'reset', code))
         await users.updateOne(
-          { _id: name, version: user.version, active: true, verifiedEmail: user.verifiedEmail },
+          { _id: name, version: user.version, active: true, verifiedEmail: user.verifiedEmail, resetTicket },
           {
+            $unset: { resetHash: '', expires: '', resetTicket: '' },
             $set: {
               emailReset: { hash: digest(code), version: user.version, expires: new Date(Date.now() + ttl) },
             },

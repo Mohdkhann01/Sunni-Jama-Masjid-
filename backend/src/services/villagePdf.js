@@ -74,7 +74,6 @@ export async function villagePdf(db, req, res, c) {
       .text(r.date + '  ·  ' + r.time)
     for (const [k, label] of Object.entries({
       agenda: 'Agenda',
-      attendance: 'Present',
       minutes: 'Minutes',
       decisions: 'Resolutions',
     })) {

@@ -334,3 +334,13 @@ body[data-dark='yes'] :is(.community-foot, .info-banner, .login-greeting) {
     display: none;
   }
 }
+.login-form .recover-link{align-self:end;justify-self:end;text-align:end;margin-block:-5px 0;font-size:14px}
+.reset-flow .auth-tag{justify-self:start}
+.reset-flow h1:focus{outline:none}
+.reset-flow .reset-methods{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.reset-methods button,.reset-back{display:flex;align-items:center;justify-content:center;gap:7px}
+.reset-methods button{min-height:50px;font-size:14px;padding:10px;color:inherit;background:transparent;border:1px solid #7fa39488;border-radius:13px;flex-wrap:wrap}
+.reset-methods button[aria-pressed=true]{background:#07543f;color:white;border-color:#07543f}
+.reset-flow .notice{font-size:14px}
+.reset-flow input[name=token]{font-family:monospace}
+.reset-flow .reset-back{font-size:14px;border-top:1px solid #89a89a55;padding-top:13px}

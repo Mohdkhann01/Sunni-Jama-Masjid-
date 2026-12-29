@@ -135,7 +135,7 @@ export function community(app, db, cfg) {
     res.json({
       rentals,
       profile: { fullName: req.user.fullName || '', phone: req.user.fullName ? req.user._id : '' },
-      houses: await houses.find(filter, { projection: { owner: 1, label: 1, active: 1 } }).toArray(),
+      houses: await houses.find(filter, { projection: { owner: 1, label: 1, active: 1, ...(admin && !req.user.delegated ? { linked: 1 } : {}) } }).toArray(),
       ...(admin
         ? {
             members: await db

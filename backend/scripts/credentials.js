@@ -39,9 +39,13 @@ export async function manage(reset) {
     if (!env.SETUP_PASSWORD) check(pass === (await secret('Confirm password > ')), 'Passwords do not match.')
     const c = await credentials(pass)
     if (reset) {
-      const res = await users.updateOne({ _id: name }, { $set: c })
+      const res = await users.updateOne(
+        { _id: name },
+        { $set: c, $unset: { resetHash: '', emailReset: '', emailDraft: '', resetTicket: '', expires: '' } }
+      )
       check(res.matchedCount, 'User not found.')
       await db.collection('sessions').deleteMany({ name })
+      await db.collection('recovery').deleteOne({ _id: name })
       console.log('Password changed. Existing logins are invalid.')
     } else {
       await users.insertOne({ _id: name, role: 'admin', active: true, ...c })

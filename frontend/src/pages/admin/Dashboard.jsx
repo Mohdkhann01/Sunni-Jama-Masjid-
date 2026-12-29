@@ -8,6 +8,9 @@ import {
   BadgeCheck,
   Search,
   CreditCard,
+  Users,
+  WalletCards,
+  BadgeIndianRupee,
 } from 'lucide-react'
 import { Today } from '@/components/Recovery.jsx'
 import { Books } from '../Books.jsx'
@@ -28,9 +31,13 @@ export function Dashboard({ data, range, setRange, refresh }) {
             {data.org.masjid} · {data.org.village}
           </p>
         </div>
+        <a className="btn primary" href="/tools.html?tab=village">
+          {t('Village & committee', 'गाँव और समिति')} →
+        </a>
         <Period {...{ range, setRange }} />
       </div>
       {!data.user.delegated && <Today key={data.report?.all?.income + '-' + data.report?.all?.expense} />}
+      <h2 className="desk-title">{t('Daily work', 'रोज़ का काम')}</h2>
       <section className="quickwork">
         {[
           ['receipts?new', t('Manual entry', 'मैन्युअल एंट्री'), t('New income or expense', 'नई आमदनी या खर्च')],
@@ -63,15 +70,40 @@ export function Dashboard({ data, range, setRange, refresh }) {
             data.donations ? (data.test ? 'Test mode' : 'Enabled') : 'Set up UPI',
           ],
         ]
-          .filter(
-            ([dest]) =>
-              !data.user.delegated || !['receipts?new', 'pay#bills', 'settings#upi'].includes(dest)
+          .map((item, i) => [
+            ...item,
+            [PenLine, HousePlus, CalendarDays, Wallet, Package, LibraryBig, BadgeCheck, Search, CreditCard][
+              i
+            ],
+          ])
+          .concat(
+            data.user.delegated
+              ? []
+              : [
+                  [
+                    'tools?tab=village&section=house',
+                    t('House register', 'घर रजिस्टर'),
+                    t('Add homes, issue dues or collect', 'घर जोड़ें और चंदा लें'),
+                    Users,
+                  ],
+                  [
+                    'tools?tab=village&section=expense',
+                    t('Expense requests', 'खर्च के अनुरोध'),
+                    t('Review and post payouts', 'जाँच और भुगतान'),
+                    WalletCards,
+                  ],
+                  [
+                    'tools?tab=fees',
+                    t('Madrasa fees', 'मदरसा फीस'),
+                    t('Record fees and issue receipts', 'फीस और रसीद'),
+                    BadgeIndianRupee,
+                  ],
+                ]
           )
-          .map(([dest, title, hint], i) => {
-            const Icon =
-              [PenLine, HousePlus, CalendarDays, Wallet, Package, LibraryBig, BadgeCheck, Search, CreditCard][
-                i
-              ] || PenLine
+          .filter(
+            ([dest]) => !data.user.delegated || !['receipts?new', 'pay#bills', 'settings#upi'].includes(dest)
+          )
+          .map(([dest, title, hint, Icon]) => {
             return (
               <a key={dest} href={'/' + dest.replace(/^([a-z-]+)/, '$1.html')}>
                 <Icon className="quick-icon" size={22} aria-hidden="true" />
@@ -83,7 +115,7 @@ export function Dashboard({ data, range, setRange, refresh }) {
       </section>
       <div className="flowlinks">
         <a href="/tools.html?tab=books">Account books</a>
-        <a href="/tools.html?tab=students">Madrasa</a>
+        <a href="/tools.html?tab=students">Fee accounts</a>
         <a href="/tools.html?tab=families">Families</a>
         <a href="/tools.html?tab=security">Access & security</a>
         <a href="/tools.html?tab=brand">Website & receipts</a>

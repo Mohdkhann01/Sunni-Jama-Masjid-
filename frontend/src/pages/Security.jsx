@@ -1,5 +1,6 @@
 import { t } from '@/utils/display.js'
-import { useState } from 'react'
+import { Mail, Users, KeyRound, CheckCircle2, ArrowLeft } from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
 import { api } from '@/api/client.js'
 import { useData } from '@/hooks/useData.js'
 import { Notice, Secret } from '@/components/Controls.jsx'
@@ -83,6 +84,15 @@ export function Security() {
     [rights, grant] = useState([]),
     [busy, wait] = useState(false)
   const { data: d, error: issue } = useData('security', rev)
+  useEffect(() => {
+    if (!token) return
+    const timer = setTimeout(() => display(''), 900000)
+    return () => clearTimeout(timer)
+  }, [token])
+  useEffect(() => {
+    if (d && location.hash === '#requests')
+      document.getElementById('requests')?.scrollIntoView({ block: 'center' })
+  }, [!!d])
   if (!d) return <Notice>{issue || 'Loading…'}</Notice>
   async function run(b) {
     wait(true)
@@ -103,7 +113,15 @@ export function Security() {
   function submit(e) {
     e.preventDefault()
     const b = Object.fromEntries(new FormData(e.currentTarget))
-    run({ ...b, action: e.nativeEvent.submitter.value, rights })
+    if (busy || !e.nativeEvent.submitter) return
+    const action = e.nativeEvent.submitter.value
+    if (
+      action === 'reset' &&
+      !confirm('Have you verified the identity of ' + b.name + '? This replaces their previous reset code.')
+    )
+      return
+    e.currentTarget.elements.namedItem('current').value = ''
+    run({ ...b, action, rights })
   }
   return (
     <>
@@ -163,13 +181,30 @@ export function Security() {
         <form className="panel stack" onSubmit={submit}>
           <h3>Member access & recovery</h3>
           {d.requests.map((r) => (
-            <p key={r._id}>Recovery requested · {r._id}</p>
+            <button
+              type="button"
+              className="btn outline"
+              key={r._id}
+              disabled={busy}
+              onClick={() => {
+                const m = d.members.find((m) => m.active && m._id === r._id)
+                if (!m) return fail('Check whether this account is active.')
+                select(m._id)
+                choose(m.position || 'Member')
+                grant(m.rights || [])
+                display('')
+                fail('')
+              }}
+            >
+              Select · {r._id} · {new Date(r.requested).toLocaleString('en-IN')}
+            </button>
           ))}
           <label>
             Verified account
             <select
               name="name"
               value={user}
+              disabled={busy}
               required
               onChange={(e) => {
                 const m = d.members.find((m) => m._id === e.target.value)
@@ -224,7 +259,17 @@ export function Security() {
           <button value="reset" className="btn outline" disabled={busy}>
             Generate 15-minute reset code
           </button>
-          {token && <strong>{token}</strong>}
+          {token && (
+            <div role="status" className="stack-sm">
+              <strong>Private code · {user}</strong>
+              <code dir="ltr" style={{ overflowWrap: 'anywhere', userSelect: 'all' }}>
+                {token}
+              </code>
+              <button type="button" onClick={() => display('')}>
+                Hide code
+              </button>
+            </div>
+          )}
         </form>
       )}
       <h3>Active devices</h3>
@@ -249,98 +294,213 @@ export function Security() {
     </>
   )
 }
-export function Recovery({ enabled }) {
+export function Recovery({ enabled, name, remember, back }) {
   const [method, choose] = useState(enabled ? 'email-reset' : 'recover')
-  const [redeem, switchTo] = useState(false),
+  const [step, go] = useState(1),
     [busy, wait] = useState(false),
-    [msg, set] = useState(''),
-    [err, fail] = useState('')
+    [err, fail] = useState(''),
+    [message, say] = useState(''),
+    [seconds, tick] = useState(0)
+  const title = useRef(null)
+  useEffect(() => {
+    title.current?.focus()
+  }, [step])
+  useEffect(() => {
+    if (!seconds) return
+    const timer = setTimeout(() => tick((n) => Math.max(0, n - 1)), 1000)
+    return () => clearTimeout(timer)
+  }, [seconds])
+  const email = method === 'email-reset'
+  async function send() {
+    if (busy || seconds) return
+    wait(true)
+    fail('')
+    say('')
+    try {
+      await api(method, { name: name.trim() })
+      say(
+        email
+          ? t(
+              'If this account has a verified email, check your inbox and spam. The code expires in 15 minutes.',
+              'सत्यापित ईमेल जुड़ा है तो इनबॉक्स और स्पैम देखें। कोड 15 मिनट तक मान्य है।'
+            )
+          : t(
+              'Contact the committee to verify your identity. Use the private code within 15 minutes of issue.',
+              'समिति से पहचान की पुष्टि करवाएँ। कोड मिलने के 15 मिनट के अंदर इसका उपयोग करें।'
+            )
+      )
+      tick(60)
+      go(2)
+    } catch (e) {
+      fail(e.message)
+    } finally {
+      wait(false)
+    }
+  }
   async function submit(e) {
     e.preventDefault()
     if (busy) return
-    const form = e.currentTarget,
-      body = Object.fromEntries(new FormData(form))
+    if (step === 1) return send()
+    const { token, password, confirm } = Object.fromEntries(new FormData(e.currentTarget))
+    if (!/^[a-f0-9]{32}$/i.test(token.replace(/\s/g, '')))
+      return fail(t('Paste the complete 32-character reset code.', 'पूरा 32 अक्षर का कोड डालें।'))
+    if (password.trim().length < 12) return fail(t('Use at least 12 characters.', 'कम से कम 12 अक्षर डालें।'))
+    if (password !== confirm) return fail(t('Passwords do not match.', 'पासवर्ड मेल नहीं खाते।'))
     wait(true)
     fail('')
-    set('')
     try {
-      if (redeem && body.password !== body.confirm)
-        throw Error(t('Passwords do not match.', 'पासवर्ड मेल नहीं खाते।'))
-      delete body.confirm
-      await api(redeem ? 'redeem' : method, body)
-      if (redeem) {
-        form.reset()
-        set(t('Password changed. Sign in above.', 'पासवर्ड बदल गया। ऊपर लॉग इन करें।'))
-      } else if (method === 'email-reset')
-        set(
-          t(
-            'If a verified address is linked, check your inbox and spam for a 15-minute code. You can also ask the committee.',
-            'सत्यापित ईमेल जुड़ा हो तो इनबॉक्स और स्पैम देखें। कोड 15 मिनट चलेगा।'
-          )
-        )
-      else
-        set(
-          t(
-            'Ask the committee to verify your identity and issue a private reset code. Admins use the server reset command.',
-            'पहचान की पुष्टि और रीसेट कोड के लिए समिति से मिलें। एडमिन सर्वर रीसेट का उपयोग करें।'
-          )
-        )
-      switchTo(!redeem)
-    } catch (error) {
-      fail(error.message)
+      await api('redeem', { name: name.trim(), token: token.replace(/\s/g, ''), password })
+      say('')
+      go(3)
+    } catch (e) {
+      fail(e.message)
     } finally {
       wait(false)
     }
   }
   return (
-    <details className="recovery">
-      <summary>{t('Forgot password?', 'पासवर्ड भूल गए?')}</summary>
-      <form className="stack" onSubmit={submit}>
-        {enabled && !redeem && (
-          <label>
-            Recovery method
-            <select value={method} onChange={(e) => choose(e.target.value)}>
-              <option value="email-reset">Verified email</option>
-              <option value="recover">Committee verification</option>
-            </select>
-          </label>
-        )}
-        <label>
-          {t('Mobile number or username', 'मोबाइल नंबर या यूज़रनेम')}
-          <input name="name" required maxLength={40} autoComplete="username" />
-        </label>
-        {redeem && (
-          <>
+    <section className="reset-flow stack">
+      <span className="auth-tag">
+        {step === 3 ? <CheckCircle2 size={18} /> : <KeyRound size={18} />}
+        {step === 3 ? t('Complete', 'पूरा हुआ') : t('Account recovery', 'खाता रिकवरी') + ' · ' + step + '/2'}
+      </span>
+      <h1 tabIndex={-1} ref={title}>
+        {step === 1
+          ? t('Forgot password?', 'पासवर्ड भूल गए?')
+          : step === 2
+            ? t('Set a new password', 'नया पासवर्ड बनाएँ')
+            : t('Password changed', 'पासवर्ड बदल गया')}
+      </h1>
+      {step === 3 ? (
+        <>
+          <Notice positive>
+            {t(
+              'All sessions have ended. Sign in with your new password.',
+              'सभी सत्र समाप्त हो गए। नए पासवर्ड से लॉग इन करें।'
+            )}
+          </Notice>
+          <button onClick={back} className="btn primary">
+            {t('Sign in', 'लॉग इन')}
+          </button>
+        </>
+      ) : (
+        <>
+          <form className="stack" key={step} onSubmit={submit}>
             <label>
-              {t('Reset code', 'रीसेट कोड')}
-              <input required name="token" autoComplete="one-time-code" maxLength={100} />
+              {t('Mobile number or username', 'मोबाइल नंबर या यूज़रनेम')}
+              <input
+                name="name"
+                required
+                autoComplete="username"
+                spellCheck={false}
+                autoCapitalize="none"
+                minLength={3}
+                maxLength={40}
+                value={name}
+                readOnly={busy || !!message}
+                onChange={(e) => remember(e.target.value)}
+              />
             </label>
-            <Secret
-              label={t('New password (12+ characters)', 'नया पासवर्ड (12 या अधिक अक्षर)')}
-              name="password"
-            />
-            <Secret label={t('Confirm password', 'पासवर्ड दोहराएँ')} name="confirm" />
-          </>
-        )}
-        <Notice error>{err}</Notice>
-        <Notice>{msg}</Notice>
-        <button className="btn primary" disabled={busy}>
-          {redeem ? t('Change password', 'पासवर्ड बदलें') : t('Request reset code', 'रीसेट कोड माँगें')}
-        </button>
-        <button
-          className="link"
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            set('')
-            fail('')
-            switchTo(!redeem)
-          }}
-        >
-          {redeem ? t('Back', 'वापस') : t('I have a reset code', 'मेरे पास कोड है')}
-        </button>
-        <a href="/contact.html">{t('Contact us', 'संपर्क करें')} →</a>
-      </form>
-    </details>
+            {step === 1 ? (
+              <>
+                {enabled && (
+                  <div className="reset-methods">
+                    {[
+                      ['email-reset', Mail, t('Verified email', 'सत्यापित ईमेल')],
+                      ['recover', Users, t('Committee', 'समिति')],
+                    ].map(([key, Icon, label]) => (
+                      <button
+                        type="button"
+                        key={key}
+                        disabled={busy}
+                        aria-pressed={method === key}
+                        onClick={() => {
+                          choose(key)
+                          fail('')
+                          tick(0)
+                        }}
+                      >
+                        <Icon size={18} />
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <p>
+                  {email
+                    ? t(
+                        'We’ll send a private code to the email verified in Login & security.',
+                        'लॉग इन और सुरक्षा में सत्यापित ईमेल पर कोड भेजा जाएगा।'
+                      )
+                    : t(
+                        'Members can ask the committee for a code after identity verification. Administrators need verified email or the server reset command.',
+                        'सदस्य पहचान की पुष्टि के बाद समिति से कोड लें। एडमिन सत्यापित ईमेल या सर्वर रीसेट का उपयोग करें।'
+                      )}
+                </p>
+              </>
+            ) : (
+              <>
+                <Notice>{message}</Notice>
+                <label>
+                  {t('Reset code', 'रीसेट कोड')}
+                  <input
+                    type="text"
+                    dir="ltr"
+                    name="token"
+                    autoComplete="one-time-code"
+                    required
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    maxLength={100}
+                    placeholder={t('Paste your code', 'कोड पेस्ट करें')}
+                  />
+                </label>
+                <Secret
+                  name="password"
+                  label={t('New password (12–128 characters)', 'नया पासवर्ड (12–128 अक्षर)')}
+                />
+                <Secret name="confirm" label={t('Confirm new password', 'पासवर्ड दोहराएँ')} />
+              </>
+            )}
+            <Notice error>{err}</Notice>
+            <button className="btn primary" disabled={busy || (step === 1 && seconds > 0)}>
+              {busy
+                ? t('Please wait…', 'कृपया प्रतीक्षा करें…')
+                : step === 2
+                  ? t('Change password', 'पासवर्ड बदलें')
+                  : seconds
+                    ? seconds + 's'
+                    : email
+                      ? t('Send reset code', 'कोड भेजें')
+                      : t('Request committee help', 'समिति से मदद माँगें')}
+            </button>
+          </form>
+          {step === 2 && email && message && (
+            <button type="button" className="link" onClick={send} disabled={busy || seconds > 0}>
+              {t('Resend email', 'फिर से भेजें')}
+              {seconds ? ' · ' + seconds + 's' : ''}
+            </button>
+          )}
+          <button
+            type="button"
+            className="link"
+            disabled={busy}
+            onClick={() => {
+              go(step === 1 ? 2 : 1)
+              fail('')
+              say('')
+            }}
+          >
+            {step === 1
+              ? t('I have a reset code', 'मेरे पास कोड है')
+              : t('Change account or method', 'खाता या तरीका बदलें')}
+          </button>
+          <button className="link reset-back" type="button" disabled={busy} onClick={back}>
+            <ArrowLeft size={16} />
+            {t('Back to sign in', 'लॉग इन पर वापस जाएँ')}
+          </button>
+        </>
+      )}
+    </section>
   )
 }

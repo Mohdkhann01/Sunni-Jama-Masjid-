@@ -90,7 +90,7 @@ export function village(app, db, cfg) {
       period = month(req.query.month)
     const c = await context(u, fund),
       has = (k) => c.permissions.includes(k)
-    const kinds = ['committee', 'meeting', 'document', 'expense', 'staff', 'attendance'].filter(
+    const kinds = ['committee', 'meeting', 'document', 'expense', 'staff'].filter(
       (k) =>
         ({
           committee: c.member,
@@ -98,11 +98,10 @@ export function village(app, db, cfg) {
           document: has('documents'),
           expense: has('request') || has('approve') || has('staff'),
           staff: has('staff'),
-          attendance: has('staff'),
         })[k]
     )
     const rows = await records
-      .find({ fund, kind: { $in: kinds } })
+      .find({ fund, kind: { $in: kinds } }, {projection:{attendance:0}})
       .sort({ updated: -1 })
       .toArray()
     const visible = rows
@@ -519,7 +518,6 @@ export function village(app, db, cfg) {
         date: date(b.date),
         time: b.time,
         agenda: note(b.agenda),
-        attendance: note(b.attendance),
         minutes: note(b.minutes),
         decisions: note(b.decisions),
       }
@@ -532,17 +530,6 @@ export function village(app, db, cfg) {
         start: date(b.start),
         salary: amountPaise(b.salary),
         active: b.active !== false,
-      }
-    } else if (kind === 'attendance') {
-      permit(has('staff'))
-      const worker = await records.findOne({ _id: required(b.staff), kind: 'staff', fund, active: true })
-      check(worker && ['Present', 'Absent', 'Leave'].includes(b.status))
-      row = {
-        name: worker.name,
-        staff: worker._id,
-        date: date(b.date),
-        status: b.status,
-        slot: 'attendance:' + worker._id + ':' + b.date,
       }
     } else if (kind === 'document') {
       permit(has('documents'))

@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, Wallet } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Wallet, ArrowRight, RefreshCw, CheckCircle2 } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { api } from '@/api/client.js'
 import { useData } from '@/hooks/useData.js'
@@ -91,13 +91,75 @@ export function Payments({ pdf, reload }) {
   )
 }
 export function Today() {
-  const { data: d, error } = useData('today')
-  if (!d) return <p>{error || t('Loading', 'लोड हो रहा है')}</p>
+  const [revision, bump] = useState(0)
+  const { data: d, error, loading } = useData('today', revision)
+  const refresh = () => bump((x) => x + 1)
+  useEffect(() => {
+    const onReturn = () => {
+      if (!document.hidden) refresh()
+    }
+    document.addEventListener('visibilitychange', onReturn)
+    window.addEventListener('online', onReturn)
+    return () => {
+      document.removeEventListener('visibilitychange', onReturn)
+      window.removeEventListener('online', onReturn)
+    }
+  }, [])
+  if (!d)
+    return (
+      <p role="status">
+        {error || t('Loading', 'लोड हो रहा है')}{' '}
+        {error && (
+          <button className="btn outline" onClick={refresh}>
+            Retry
+          </button>
+        )}
+      </p>
+    )
+  const actions = []
+  if (d.pending)
+    actions.push([
+      '/pay.html?review',
+      t('Verify payments', 'भुगतान जाँचें'),
+      d.pending,
+      t('Match the amount and reference before issuing a receipt.', 'रसीद से पहले राशि और रेफरेंस मिलाएँ।'),
+    ])
+  for (const {
+    _id: { fund, state },
+    count,
+    amount,
+  } of d.expenses || [])
+    actions.push([
+      '/tools.html?tab=village&section=expense&account=' + fund + '&stage=' + state,
+      nameOf(fund) +
+        ' · ' +
+        (state === 'Pending' ? t('Expense review', 'खर्च की जाँच') : t('Approved payouts', 'स्वीकृत भुगतान')),
+      count,
+      money(amount),
+    ])
+  for (const { fund, count, amount } of d.collections || [])
+    if (count)
+      actions.push([
+        '/tools.html?tab=village&section=house&account=' + fund + '&only=due&period=' + d.today.slice(0, 7),
+        nameOf(fund) + ' · ' + t('Homes with dues', 'बकाया घर'),
+        count,
+        money(amount) + ' · ' + t('Through this month', 'इस महीने तक'),
+      ])
+  if (d.recoveries)
+    actions.push([
+      '/tools.html?tab=security#requests',
+      t('Account recovery', 'खाता रिकवरी'),
+      d.recoveries,
+      t('Verify member identity', 'सदस्य की पहचान जाँचें'),
+    ])
   return (
     <section className="panel stack daily">
       <div className="line">
         <h2>{t('Today', 'आज')}</h2>
-        <small>{d.today} IST</small>
+        <button className="btn outline" disabled={loading} onClick={refresh} aria-label="Refresh daily work">
+          <RefreshCw size={16} />
+          {d.today} IST
+        </button>
       </div>
       <div className="daygrid">
         {[
@@ -126,11 +188,28 @@ export function Today() {
           <small className="paystate"> · {d.flagged.join(' · ')}</small>
         </strong>
       )}
-      {d.pending > 0 && (
-        <a href="/pay.html?review">
-          {t('Pending', 'लंबित')} · {d.pending} →
-        </a>
-      )}
+      <div className="daily-actions">
+        <h3>{t('Needs attention', 'ज़रूरी काम')}</h3>
+        {!actions.length && (
+          <p>
+            <CheckCircle2 size={18} />{' '}
+            {t(
+              'No pending payments, expenses, household dues or recovery requests.',
+              'कोई भुगतान, खर्च, बकाया या रिकवरी अनुरोध बाकी नहीं है।'
+            )}
+          </p>
+        )}
+        {actions.map(([href, title, n, hint]) => (
+          <a key={href} href={href}>
+            <b>{n}</b>
+            <span>
+              {title}
+              <small>{hint}</small>
+            </span>
+            <ArrowRight size={18} />
+          </a>
+        ))}
+      </div>
       <small>
         {t('Last verified backup', 'अंतिम सत्यापित बैकअप')} ·{' '}
         {d.backup ? new Date(d.backup).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST' : '—'}

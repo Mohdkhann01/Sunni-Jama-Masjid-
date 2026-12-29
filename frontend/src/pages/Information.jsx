@@ -253,6 +253,23 @@ export function InfoPage({ data }) {
               <h2>{org.masjid}</h2>
               <p>{d.about || intro}</p>
               <h3 id="committee">{committee}</h3>
+              {['masjid', 'madrasa'].map((f) => {
+                const seats = data.showcase?.filter((r) => r.kind === 'committee' && r.fund === f) || []
+                return seats.length ? (
+                  <section key={f} className="stack">
+                    <h3>{org[f]}</h3>
+                    {seats.map((s) => (
+                      <article key={s._id} className="panel">
+                        {s.photo && <img alt="" width="60" src={s.photo} />}
+                        <strong>{s.name}</strong>
+                        <p>
+                          {s.designation} · {s.start} — {s.end}
+                        </p>
+                      </article>
+                    ))}
+                  </section>
+                ) : null
+              })}
               {d.imam && (
                 <p>
                   {tr('Imam', 'इमाम', 'امام')} · {d.imam}

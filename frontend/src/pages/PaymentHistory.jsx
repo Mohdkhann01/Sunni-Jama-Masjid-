@@ -6,6 +6,8 @@ import { Notice } from '@/components/Controls.jsx'
 import { Receipt } from '@/components/Receipt.jsx'
 export function PaymentHistory({ data }) {
   const admin = data.user.role === 'admin' || data.user.rights?.includes('review')
+  const [query, search] = useState(''),
+    [fund, scope] = useState('')
   const [revision, refresh] = useState(0),
     [busy, setBusy] = useState(false),
     [error, fail] = useState(''),
@@ -20,30 +22,15 @@ export function PaymentHistory({ data }) {
     return () => clearInterval(timer)
   }, [])
   async function decide(row, decision) {
-    const reason =
-      decision === 'reject'
-        ? window.prompt('Why was this payment rejected? The member will see your reason.')?.trim()
-        : ''
-    if (decision === 'reject' && !reason) return
-    if (
-      decision === 'confirm' &&
-      !window.confirm(
-        'I verified receipt of ' +
-          money(row.amount) +
-          ' by ' +
-          row.mode +
-          ' from ' +
-          row.party +
-          ' for ' +
-          row.label +
-          '. Create receipt and post income?'
-      )
-    )
-      return
+    if (busy) return
     fail('')
     setBusy(true)
     try {
-      const result = await api('confirmations/' + row.id, { decision, reason })
+      const result = await api(
+        'confirmations/' + row.id,
+        { decision },
+        { ...row, amount: money(row.amount), fund: nameOf(row.fund) }
+      )
       if (result.entry) show(result.entry)
     } catch (e) {
       fail(e.message)
@@ -52,11 +39,20 @@ export function PaymentHistory({ data }) {
       reload()
     }
   }
-  const visible = list?.filter(
-    (r) =>
-      filter === 'all' ||
-      (filter === 'pending' ? ['pending', 'processing'].includes(r.state) : r.state === filter)
-  )
+  const visible = list
+    ?.filter(
+      (r) =>
+        (!fund || r.fund === fund) &&
+        [r.id, r.party, r.phone, r.ref, r.label, r.receipt, r.amount / 100]
+          .join(' ')
+          .toLowerCase()
+          .includes(query.toLowerCase().trim())
+    )
+    .filter(
+      (r) =>
+        filter === 'all' ||
+        (filter === 'pending' ? ['pending', 'processing'].includes(r.state) : r.state === filter)
+    )
   return (
     <main className="wrap stack">
       <div className="line">
@@ -74,6 +70,28 @@ export function PaymentHistory({ data }) {
           ? 'Verify the money received against your cash or bank records. Confirm here only once. Do not create a second manual entry.'
           : 'Check your UPI requests here. Receipts appear after admin verification.'}
       </Notice>
+      <div className="review-filters">
+        <input
+          type="search"
+          aria-label="Search payments"
+          placeholder={admin ? 'Name, mobile, UTR or amount' : 'Receipt, reference or amount'}
+          value={query}
+          onChange={(e) => search(e.target.value)}
+        />
+        <select aria-label="Filter by fund" value={fund} onChange={(e) => scope(e.target.value)}>
+          <option value="">Both funds</option>
+          {['masjid', 'madrasa'].map((k) => (
+            <option key={k} value={k}>
+              {nameOf(k)}
+            </option>
+          ))}
+        </select>
+      </div>
+      {admin && visible?.length > 0 && (
+        <strong role="status">
+          {visible.length} awaiting review · {money(visible.reduce((n, r) => n + r.amount, 0))}
+        </strong>
+      )}
       {!admin && (
         <div className="flowlinks">
           {['all', 'pending', 'confirmed', 'rejected'].map((k) => (
@@ -86,7 +104,13 @@ export function PaymentHistory({ data }) {
       {(error || issue) && <Notice error>{error || issue}</Notice>}
       {!list && loading && <p>Loading…</p>}
       {visible?.length === 0 && (
-        <p>{admin ? 'No payments waiting for confirmation.' : 'No submissions in this view.'}</p>
+        <p>
+          {query || fund
+            ? 'No matching payments.'
+            : admin
+              ? 'No payments waiting for confirmation.'
+              : 'No submissions in this view.'}
+        </p>
       )}
       {visible?.map((r) => (
         <article className="panel stack-sm reviewrow" key={r.id}>
@@ -115,7 +139,7 @@ export function PaymentHistory({ data }) {
               )}
               {r.receiver && <p>Paid to · {r.receiver}</p>}
               {r.ref && <strong>Reference · {r.ref}</strong>}
-              {data.user.role === 'admin' && (
+              {data.user.role === 'admin' && !data.user.delegated && (
                 <div className="controls">
                   <button disabled={busy} className="btn primary" onClick={() => decide(r, 'confirm')}>
                     Confirm received & issue receipt

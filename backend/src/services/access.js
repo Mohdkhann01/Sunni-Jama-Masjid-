@@ -97,7 +97,8 @@ export function access(app, db) {
   app.post('/api/recover', async (req, res) => {
     await limit(db, 'recover', req.ip, 5)
     const name = userName(req.body.name)
-    if (await users.findOne({ _id: name, active: true }))
+    await limit(db, 'committee-recovery', name, 3, 3600000)
+    if (await users.findOne({ _id: name, active: true, role: 'viewer' }))
       await db
         .collection('recovery')
         .updateOne({ _id: name }, { $set: { requested: new Date() } }, { upsert: true })
@@ -106,7 +107,7 @@ export function access(app, db) {
   app.post('/api/redeem', async (req, res) => {
     await limit(db, 'redeem', req.ip, 6)
     const _id = userName(req.body.name),
-      token = digest(clean(req.body.token, 100, true))
+      token = digest(clean(req.body.token, 100, true).replace(/\s/g, '').toLowerCase())
     await limit(db, 'redeem-user', _id, 8)
     const match = () => ({
       _id,
@@ -122,10 +123,11 @@ export function access(app, db) {
     })
     const u = await users.findOne(match())
     check(u, 'Invalid or expired reset code.', 403)
+    check(!(await verify(u, req.body.password)), 'Choose a different password.')
     const c = await credentials(req.body.password)
     const r = await users.updateOne(
       { ...match(), version: u.version },
-      { $set: c, $unset: { resetHash: '', expires: '', emailReset: '', emailDraft: '' } }
+      { $set: c, $unset: { resetHash: '', expires: '', emailReset: '', emailDraft: '', resetTicket: '' } }
     )
     check(r.modifiedCount, 'Reset expired.', 409)
     await sessions.deleteMany({ name: _id })
@@ -156,7 +158,11 @@ export function privateAccess(app, db) {
         ? {
             roles,
             grants,
-            requests: await db.collection('recovery').find().toArray(),
+            requests: await db
+              .collection('recovery')
+              .find({ requested: { $gt: new Date(Date.now() - 86400000) } })
+              .sort({ requested: -1 })
+              .toArray(),
             members: await users
               .find({ role: 'viewer' }, { projection: { fullName: 1, position: 1, rights: 1, active: 1 } })
               .toArray(),
@@ -208,10 +214,14 @@ export function privateAccess(app, db) {
     check(account, 'Select an active member.')
     if (b.action === 'reset') {
       const token = random(16)
-      await users.updateOne(
-        { _id: name },
-        { $set: { resetHash: digest(token), expires: new Date(Date.now() + 900000) } }
+      const issued = await users.updateOne(
+        { _id: name, role: 'viewer', version: account.version, active: true },
+        {
+          $set: { resetHash: digest(token), expires: new Date(Date.now() + 900000) },
+          $unset: { emailReset: '', resetTicket: '' },
+        }
       )
+      check(issued.modifiedCount, 'Account changed. Check the member again.', 409)
       await db.collection('recovery').deleteOne({ _id: name })
       return res.json({ token })
     }

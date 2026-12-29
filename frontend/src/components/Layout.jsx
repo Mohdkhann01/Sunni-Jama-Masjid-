@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import {
   Languages,
   LayoutDashboard,
@@ -19,6 +19,24 @@ export { Brand }
 export function Header({ data }) {
   const [mobile, setMobile] = useState(false),
     [error, setError] = useState('')
+  const header = useRef(null)
+  const toggle = useRef(null)
+  useEffect(() => {
+    if (!mobile) return
+    function dismiss(event) {
+      if (event.key === 'Escape') {
+        setMobile(false)
+        toggle.current?.focus()
+      }
+      if (event.type === 'pointerdown' && !header.current?.contains(event.target)) setMobile(false)
+    }
+    document.addEventListener('keydown', dismiss)
+    document.addEventListener('pointerdown', dismiss)
+    return () => {
+      document.removeEventListener('keydown', dismiss)
+      document.removeEventListener('pointerdown', dismiss)
+    }
+  }, [mobile])
   const logout = async () => {
     try {
       await api('logout', {})
@@ -32,10 +50,10 @@ export function Header({ data }) {
     : ['index', 'masjid', 'madrasa', 'reports', 'verify']
   return (
     <>
-      <header>
+      <header ref={header}>
         <div className="wrap header-inner">
           <Brand org={data?.org} />
-          <nav aria-label="Public" className={mobile ? 'open' : ''}>
+          <nav id="public-navigation" aria-label="Public" className={mobile ? 'open' : ''}>
             {menu.map((key) => (
               <a
                 key={key}
@@ -87,6 +105,8 @@ export function Header({ data }) {
               </a>
             )}
             <button
+              ref={toggle}
+              aria-controls="public-navigation"
               aria-expanded={mobile}
               aria-label={t('Menu', 'मेन्यू')}
               className="iconbtn mobile-only"
@@ -121,9 +141,7 @@ export function Header({ data }) {
       )}
       <Notice error>{error}</Notice>
       {data?.test && (
-        <div className="previewbar">
-          {t('UPI test mode · No real payments', 'टेस्ट मोड · असली भुगतान नहीं')}
-        </div>
+        <div className="previewbar">{t('UPI test mode · No real payments', 'टेस्ट मोड · असली भुगतान नहीं')}</div>
       )}
     </>
   )

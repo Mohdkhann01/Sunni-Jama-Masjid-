@@ -10,6 +10,7 @@ import { pipeline } from 'node:stream/promises'
 import { createGzip } from 'node:zlib'
 import { BSON } from 'mongodb'
 import { isAbsolute, join, basename } from 'node:path'
+import { balances } from '../routes/community.js'
 import { bill } from '../domain/rentals.js'
 
 export async function verifyBackup(path) {
@@ -77,41 +78,68 @@ export function books(app, db) {
   app.get('/api/today', async (req, res) => {
     check(req.user.role === 'admin', 'No access.', 403)
     const today = localTime().slice(0, 10)
-    const [daily, pending, review, backup, failed, opening, flagged] = await Promise.all([
-      db
-        .collection('entries')
-        .aggregate([
-          { $match: { status: 'posted', when: { $lte: today + 'T23:59' } } },
-          {
-            $group: {
-              _id: '$type',
-              total: { $sum: '$paise' },
-              today: { $sum: { $cond: [{ $gte: ['$when', today + 'T00:00'] }, '$paise', 0] } },
+    const [daily, pending, review, backup, failed, opening, flagged, expenses, recoveries, dues] =
+      await Promise.all([
+        db
+          .collection('entries')
+          .aggregate([
+            { $match: { status: 'posted', test: { $ne: true }, when: { $lte: today + 'T23:59' } } },
+            {
+              $group: {
+                _id: '$type',
+                total: { $sum: '$paise' },
+                today: { $sum: { $cond: [{ $gte: ['$when', today + 'T00:00'] }, '$paise', 0] } },
+              },
             },
-          },
-        ])
-        .toArray(),
-      db.collection('confirmations').countDocuments({ state: { $in: ['pending', 'processing'] } }),
-      db.collection('orders').countDocuments({ needsReview: true }),
-      db.collection('backupChecks').findOne({}, { sort: { verified: -1 } }),
-      db
-        .collection('journal')
-        .countDocuments({
+          ])
+          .toArray(),
+        db.collection('confirmations').countDocuments({ state: { $in: ['pending', 'processing'] } }),
+        db.collection('orders').countDocuments({ needsReview: true }),
+        db.collection('backupChecks').findOne({}, { sort: { verified: -1 } }),
+        db.collection('journal').countDocuments({
           path: '/login',
           actor: req.user._id,
           status: 401,
           at: { $gte: new Date(Date.now() - 86400000) },
         }),
-      db
-        .collection('registers')
-        .find({ deleted: false, kind: 'opening', date: { $lte: today } }, { projection: { amount: 1 } })
-        .toArray(),
-      db
-        .collection('orders')
-        .find({ needsReview: true }, { projection: { _id: 1 } })
-        .limit(10)
-        .toArray(),
-    ])
+        db
+          .collection('registers')
+          .find({ deleted: false, kind: 'opening', date: { $lte: today } }, { projection: { amount: 1 } })
+          .toArray(),
+        db
+          .collection('orders')
+          .find({ needsReview: true }, { projection: { _id: 1 } })
+          .limit(10)
+          .toArray(),
+        db
+          .collection('village')
+          .aggregate([
+            { $match: { kind: 'expense', state: { $in: ['Pending', 'Approved'] } } },
+            {
+              $group: {
+                _id: { fund: '$fund', state: '$state' },
+                count: { $sum: 1 },
+                amount: { $sum: '$amount' },
+              },
+            },
+            { $sort: { '_id.fund': 1, '_id.state': 1 } },
+          ])
+          .toArray(),
+        db.collection('recovery').countDocuments({ requested: { $gt: new Date(Date.now() - 86400000) } }),
+        db
+          .collection('dues')
+          .find({ month: { $lte: today.slice(0, 7) } }, { projection: { amount: 1, owner: 1, fund: 1 } })
+          .toArray(),
+      ])
+    const outstanding = await balances(db, dues)
+    const collections = ['masjid', 'madrasa'].map((fund) => {
+      const open = outstanding.filter((b) => b.fund === fund && b.outstanding > 0)
+      return {
+        fund,
+        count: new Set(open.map((b) => b.owner)).size,
+        amount: open.reduce((n, b) => n + b.outstanding, 0),
+      }
+    })
     const row = (k) => daily.find((x) => x._id === k) || { today: 0, total: 0 }
     res.json({
       today,
@@ -119,6 +147,9 @@ export function books(app, db) {
       expense: row('expense').today,
       balance:
         opening.reduce((n, r) => n + amountPaise(r.amount), 0) + row('income').total - row('expense').total,
+      collections,
+      expenses,
+      recoveries,
       flagged: flagged.map((r) => r._id),
       pending,
       review,
@@ -136,16 +167,26 @@ export function books(app, db) {
       .find({ status: 'posted', $or: [{ dueId: { $exists: true } }, { rentalId: { $exists: true } }] })
       .project({ type: 1, status: 1, paise: 1, rentalId: 1, dueId: 1 })
       .toArray()
-    for await (const d of db.collection('dues').find(admin ? {} : { owner: u._id })) {
-      const n =
-        d.amount -
-        rows
-          .filter((e) => e.dueId === d._id)
-          .reduce((a, e) => a + (e.type === 'income' ? 1 : -1) * e.paise, 0)
+    const homes = await db
+      .collection('houses')
+      .find(admin ? {} : { linked: u._id, active: true }, { projection: { owner: 1, linked: 1, mobile: 1 } })
+      .toArray()
+    const owners = new Map(homes.map((h) => [h.owner, h]))
+    const totals = new Map()
+    for (const row of rows)
+      if (row.dueId)
+        totals.set(row.dueId, (totals.get(row.dueId) || 0) + (row.type === 'income' ? row.paise : -row.paise))
+    for await (const d of db
+      .collection('dues')
+      .find(admin ? {} : { owner: { $in: [u._id, ...owners.keys()] } })) {
+      const n = d.amount - (totals.get(d._id) || 0)
+      const home = owners.get(d.owner)
+      const phone = home?.mobile || home?.linked || d.owner
       if (n > 0)
         messages.push({
           message: d.label + ' · ' + d.fund + ' · ' + d.month + ' · ₹' + (n / 100).toFixed(2) + ' due',
-          phone: admin && /^[6-9]\d{9}$/.test(d.owner) ? d.owner : '',
+          phone: admin && /^[6-9]\d{9}$/.test(phone) ? phone : '',
+          href: '/pay.html#bills',
         })
     }
     for await (const item of db
@@ -166,15 +207,16 @@ export function books(app, db) {
                 b.outstanding / 100 +
                 ' due',
               phone: can(u, 'rentals') ? l.phone : '',
+              href: can(u, 'rentals') ? '/' + item.fund + '-rentals.html' : '/pay.html#rent',
             })
         }
     }
-    if (can(u, 'review'))
-      messages.push({
-        message:
-          (await db.collection('confirmations').countDocuments({ state: 'pending' })) +
-          ' payments awaiting review',
-      })
+    if (can(u, 'review')) {
+      const count = await db
+        .collection('confirmations')
+        .countDocuments({ state: { $in: ['pending', 'processing'] } })
+      if (count) messages.unshift({ message: count + ' payments awaiting review', href: '/pay.html?review' })
+    }
     const failures = await db.collection('journal').countDocuments({
       path: '/login',
       actor: u._id,

@@ -1,3 +1,7 @@
+Read [V7.2 database and password recovery](V7.2-DATABASE.md) before upgrading.
+
+See [V7 upgrade and workflows](V7-GUIDE.md) before deployment.
+
 See [DEPLOY-HINGLISH.md](DEPLOY-HINGLISH.md) for the current Vercel, Gmail and direct UPI setup.
 
 # Sunni Jama Masjid · Ruaza Saifan Patti

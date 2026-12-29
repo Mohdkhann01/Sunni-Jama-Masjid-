@@ -441,9 +441,9 @@ export function Field({ user }) {
             ))}
           </div>
           <p>
-            {d.admin
+            {d.allowCash
               ? 'Keep this page open to save a draft. Reconnect and verify cash before posting.'
-              : 'Only an administrator can record payments. Use Pay for your own UPI payments.'}
+              : 'Ask the administrator for permission to collect cash.'}
           </p>
           {Object.entries(drafts).map(([id, r]) => (
             <div key={id} className="controls">
@@ -461,7 +461,7 @@ export function Field({ user }) {
                   {b.month} · {b.fund} · {money(b.outstanding)} due
                 </strong>
                 {b.awaiting && <Notice>Awaiting payment confirmation. Do not collect again.</Notice>}
-                {b.outstanding > 0 && !b.awaiting && d.admin && (
+                {b.outstanding > 0 && !b.awaiting && d.allowCash && (
                   <form
                     className="stack-sm"
                     onSubmit={(e) => {

@@ -1,4 +1,4 @@
-# Sunni Jama Masjid · V6 setup
+# Sunni Jama Masjid · V7 setup
 
 ## Deployment
 Existing code aur database ka backup lo. ZIP ko alag folder mein extract karo. Apne repo mein frontend aur backend ki updated files aur lockfiles merge karo. Existing secrets, MongoDB settings aur .git sambhal kar rakho. .env Git mein commit mat karo. Existing admin ke liye setup dobara chalane ki zarurat nahi hai.
